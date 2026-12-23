@@ -10,6 +10,10 @@ def test_agent_is_created() -> None:
     assert agent.name == "PaperAssistant"
 
 
+def test_history_stays_in_the_session_for_failover() -> None:
+    assert agent.default_options.get("store") is False
+
+
 def test_missing_module_gives_no_tools() -> None:
     assert load_tools("no_such_module_for_test", "TOOLS") == []
 

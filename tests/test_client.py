@@ -15,16 +15,18 @@ ACCOUNTS = [
 
 
 class FakeAzure(httpx2.AsyncBaseTransport):
-    """Answers 429 for used-up hosts and 200 for the rest, recording every request it gets."""
+    """Answers 429 for used-up hosts, 404 for hosts without the deployment and 200 for the rest."""
 
-    def __init__(self, used_up: set[str]) -> None:
-        self.used_up = used_up
+    def __init__(self, used_up: set[str], undeployed: frozenset[str] = frozenset()) -> None:
+        self.used_up, self.undeployed = used_up, undeployed
         self.requests: list[httpx2.Request] = []
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         if request.url.host in self.used_up:
             return httpx2.Response(429, json={"error": {"code": "insufficient_quota", "message": "used up"}})
+        if request.url.host in self.undeployed:
+            return httpx2.Response(404, json={"error": {"code": "DeploymentNotFound", "message": "no deployment"}})
         model = json.loads(request.content)["model"] if request.content else ""
         return httpx2.Response(
             200,
@@ -82,6 +84,30 @@ def test_returns_429_when_every_account_is_used_up() -> None:
     response = send(FailoverTransport(ACCOUNTS, azure))
     assert response.status_code == 429
     assert len(azure.requests) == len(ACCOUNTS)
+
+
+def test_skips_an_account_without_the_deployment() -> None:
+    azure = FakeAzure(used_up={"first.openai.azure.com"}, undeployed=frozenset({"second.openai.azure.com"}))
+    response = send(FailoverTransport(ACCOUNTS, azure))
+    assert response.status_code == 200
+    assert [r.url.host for r in azure.requests] == [
+        "first.openai.azure.com",
+        "second.openai.azure.com",
+        "third.openai.azure.com",
+    ]
+
+
+def test_does_not_switch_on_a_bad_request() -> None:
+    hosts: list[str] = []
+
+    class BadRequest(httpx2.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+            hosts.append(request.url.host)
+            return httpx2.Response(400, json={"error": {"message": "bad input"}})
+
+    response = send(FailoverTransport(ACCOUNTS, BadRequest()))
+    assert response.status_code == 400
+    assert hosts == ["first.openai.azure.com"]
 
 
 def test_load_accounts_orders_by_number_and_skips_empty_keys() -> None:
