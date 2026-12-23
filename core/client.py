@@ -17,7 +17,8 @@ from dotenv import load_dotenv
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
 API_PATH = "/openai/v1/"
-QUOTA_EXCEEDED = 429
+# The account cannot answer: wrong key (401), no access (403), deployment missing (404), quota used up (429).
+SWITCH_ACCOUNT = frozenset({401, 403, 404, 429})
 _KEY_NAME = re.compile(r"^AZURE_OPENAI_API_KEY_(\d+)$")
 
 
@@ -64,9 +65,9 @@ def _retarget(request: httpx2.Request, body: bytes, account: Account) -> httpx2.
 
 
 class FailoverTransport(httpx2.AsyncBaseTransport):
-    """Sends each request with the current account and moves to the next one on HTTP 429.
+    """Sends each request with the current account and moves to the next one when it cannot answer.
 
-    The account that last succeeded stays current, so later requests skip accounts that are used up.
+    The account that last answered stays current, so later requests skip accounts that cannot.
     """
 
     def __init__(self, accounts: Sequence[Account], transport: httpx2.AsyncBaseTransport | None = None) -> None:
@@ -81,10 +82,10 @@ class FailoverTransport(httpx2.AsyncBaseTransport):
             index = (start + offset) % len(self._accounts)
             response = await self._transport.handle_async_request(_retarget(request, body, self._accounts[index]))
             is_last = offset == len(self._accounts) - 1
-            if response.status_code != QUOTA_EXCEEDED or is_last:
-                if response.status_code != QUOTA_EXCEEDED:
+            if response.status_code not in SWITCH_ACCOUNT or is_last:
+                if response.status_code not in SWITCH_ACCOUNT:
                     self._current = index
-                return response  # the last 429 goes back to the SDK, which raises RateLimitError
+                return response  # the last failure goes back to the SDK, which raises its error
             await response.aclose()
         raise AssertionError("unreachable: load_accounts never returns an empty list")
 

@@ -40,4 +40,7 @@ agent = create_harness_agent(
     ],
     skills_paths=SKILLS_PATH,
     auto_approval_rules=[SkillsProvider.read_only_tools_auto_approval_rule],
+    # Keep the chat history in the session, not on the Azure resource: a stored response can only be
+    # continued on the account that created it, so failover to another account would fail with 400.
+    default_options={"store": False},
 )
