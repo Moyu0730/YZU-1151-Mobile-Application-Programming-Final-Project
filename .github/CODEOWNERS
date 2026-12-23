@@ -1,6 +1,6 @@
 # Every PR needs approval from the owner of the paths it touches (enable "Require review from
-# Code Owners" in the main branch protection rule). Until a member's GitHub username is filled in,
-# the lead owns everything via the default rule.
+# Code Owners" in the main branch protection rule). Paths not listed below, such as tests/, fall
+# back to the lead via the default rule.
 
 *                                 @Moyu0730
 
@@ -19,15 +19,14 @@
 /assets/                          @Moyu0730
 /README.md                        @Moyu0730
 
-# TODO: replace each placeholder with the member's GitHub username, then uncomment.
 # Role B (tim)
-# /tools/                         @TIM_GITHUB_USERNAME
-# /templates/                     @TIM_GITHUB_USERNAME
+/tools/                           @tim9910
+/templates/                       @tim9910
 # Role C (anna)
-# /mcp_servers/                   @ANNA_GITHUB_USERNAME
-# /mcp_tools.py                   @ANNA_GITHUB_USERNAME
+/mcp_servers/                     @annachao1108
+/mcp_tools.py                     @annachao1108
 # Role D (mike)
-# /agents/                        @MIKE_GITHUB_USERNAME
-# /skills/                        @MIKE_GITHUB_USERNAME
+/agents/                          @Su-junren
+/skills/                          @Su-junren
 # Role E (01x)
-# /workflows/                     @01X_GITHUB_USERNAME
+/workflows/                       @Lin01x
