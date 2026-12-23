@@ -1,6 +1,6 @@
-# Every PR needs approval from the owner of the paths it touches (enable "Require review from
-# Code Owners" in the main branch protection rule). Paths not listed below, such as tests/, fall
-# back to the lead via the default rule.
+# Every PR needs approval from an owner of the paths it touches (main's branch protection requires
+# code owner review). The lead co-owns every role's folders because GitHub never lets the author
+# approve their own PR. Paths not listed below, such as tests/, fall back to the lead.
 
 *                                 @Moyu0730
 
@@ -20,13 +20,13 @@
 /README.md                        @Moyu0730
 
 # Role B (tim)
-/tools/                           @tim9910
-/templates/                       @tim9910
+/tools/                           @tim9910 @Moyu0730
+/templates/                       @tim9910 @Moyu0730
 # Role C (anna)
-/mcp_servers/                     @annachao1108
-/mcp_tools.py                     @annachao1108
+/mcp_servers/                     @annachao1108 @Moyu0730
+/mcp_tools.py                     @annachao1108 @Moyu0730
 # Role D (mike)
-/paper_agents/                    @Su-junren
-/skills/                          @Su-junren
+/paper_agents/                    @Su-junren @Moyu0730
+/skills/                          @Su-junren @Moyu0730
 # Role E (01x)
-/workflows/                       @Lin01x
+/workflows/                       @Lin01x @Moyu0730
