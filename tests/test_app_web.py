@@ -1,0 +1,98 @@
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from agent_framework import FunctionalWorkflow, RunContext, step, workflow
+
+import app_web
+from core.paper import Paper
+from core.progress import report
+
+
+def make_pipeline(out_dir: Path) -> FunctionalWorkflow:
+    @step
+    async def write_outline(paper: Paper, ctx: RunContext) -> str:
+        await report(ctx, "agent", {"agent": "outline", "state": "running"})
+        return f"Outline of {paper.topic}"
+
+    @step
+    async def export(outline: str, ctx: RunContext) -> tuple[str, str]:
+        await report(ctx, "log", {"message": "exporting"})
+        docx, pdf = out_dir / "paper.docx", out_dir / "paper.pdf"
+        docx.write_text("docx")
+        pdf.write_text("pdf")
+        return str(docx), str(pdf)
+
+    @workflow(name="paper_pipeline")
+    async def pipeline(paper: Paper, ctx: RunContext) -> tuple[str, str]:
+        outline = await write_outline(paper)
+        answer = await ctx.request_info({"kind": "outline", "reviews": []}, dict)
+        assert answer["action"] == "approve"
+        return await export(outline)
+
+    return pipeline.build()
+
+
+@pytest.fixture
+def backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(app_web, "ROOT", tmp_path)
+    monkeypatch.setattr(app_web, "OUTPUT", tmp_path / "output")
+    monkeypatch.setattr(app_web, "runs", {})
+    monkeypatch.setattr(app_web, "find_pipeline", lambda: make_pipeline(tmp_path))
+    return tmp_path
+
+
+def parse(body: str) -> list[tuple[str, dict[str, Any]]]:
+    events = []
+    for block in body.strip().split("\n\n"):
+        name, data = block.split("\n")
+        events.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return events
+
+
+async def full_run(client: httpx.AsyncClient) -> tuple[list[tuple[str, dict[str, Any]]], str]:
+    files = {"figure": ("cat.png", b"\x89PNG", "image/png")}
+    paper_id = (await client.post("/api/papers", data={"topic": "Cats"}, files=files)).json()["id"]
+    listening = asyncio.create_task(client.get(f"/api/papers/{paper_id}/events"))
+    run = app_web.runs[paper_id]
+    for _ in range(500):  # the pipeline pauses for the advisor within a few milliseconds
+        if run.pending:
+            break
+        await asyncio.sleep(0.01)
+    decision = {"request_id": next(iter(run.pending)), "action": "approve"}
+    answer = await client.post(f"/api/papers/{paper_id}/responses", json=decision)
+    assert answer.status_code == 200
+    again = await client.post(f"/api/papers/{paper_id}/responses", json=decision)
+    assert again.status_code == 409
+    return parse((await listening).text), paper_id
+
+
+def test_full_run_streams_events_and_serves_files(backend: Path) -> None:
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app_web.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            events, paper_id = await full_run(client)
+            assert [name for name, _ in events] == ["agent", "request", "log", "done"]
+            assert events[1][1]["kind"] == "outline"
+            download = await client.get(f"/api/papers/{paper_id}/download", params={"format": "pdf"})
+            assert download.text == "pdf"
+        assert (backend / "output" / paper_id / "figure.png").read_bytes() == b"\x89PNG"
+
+    asyncio.run(scenario())
+
+
+def test_rejects_bad_requests(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app_web.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            assert (await client.post("/api/papers", data={"topic": "  "})).status_code == 422
+            text_file = {"figure": ("a.txt", b"hi", "text/plain")}
+            assert (await client.post("/api/papers", data={"topic": "x"}, files=text_file)).status_code == 415
+            assert (await client.get("/api/papers/nope/events")).status_code == 404
+            monkeypatch.setattr(app_web, "find_pipeline", lambda: None)
+            assert (await client.post("/api/papers", data={"topic": "x"})).status_code == 503
+
+    asyncio.run(scenario())
