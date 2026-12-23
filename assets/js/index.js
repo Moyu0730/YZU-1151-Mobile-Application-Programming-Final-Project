@@ -47,6 +47,12 @@ function renderChecks(checks) {
   }));
 }
 
+// The backend explains a refusal in "detail" (for example, the pipeline is not merged yet).
+async function failure(response, action) {
+  const detail = await response.json().then((body) => body.detail, () => null);
+  return `${action} (HTTP ${response.status})${typeof detail === "string" ? `: ${detail}` : ""}`;
+}
+
 function toast(message) {
   const node = $("#toast");
   node.textContent = message;
@@ -224,7 +230,7 @@ async function answer(id, request) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id: request.request_id, ...decision }),
   });
-  if (!response.ok) toast(`Failed to send the review decision (HTTP ${response.status})`);
+  if (!response.ok) toast(await failure(response, "Failed to send the review decision"));
 }
 
 // ---------- Run ----------
@@ -273,7 +279,7 @@ $("#compose").addEventListener("submit", async (event) => {
     const figure = $("#figure").files[0];
     if (figure) form.append("figure", figure);
     const response = await fetch(API, { method: "POST", body: form });
-    if (!response.ok) throw new Error(`Failed to create the paper (HTTP ${response.status})`);
+    if (!response.ok) throw new Error(await failure(response, "Failed to create the paper"));
     currentId = (await response.json()).id;
     log(`Topic received: "${topic}"`);
     await listen(currentId);
@@ -282,7 +288,7 @@ $("#compose").addEventListener("submit", async (event) => {
     log("Done! The paper is ready to download");
     toast("Paper generated");
   } catch (error) {
-    const message = error instanceof TypeError ? "Cannot reach the backend. Start the local backend first" : error.message;
+    const message = error instanceof TypeError ? "Cannot reach the backend. Start it with: python app_web.py" : error.message;
     log(`Error: ${message}`);
     toast(message);
   } finally {

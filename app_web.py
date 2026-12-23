@@ -21,7 +21,7 @@ from core.progress import PROGRESS
 
 OUTPUT = ROOT / "output"
 PIPELINE_NAME = "paper_pipeline"
-MAX_TOPIC_LENGTH = 200
+MAX_TOPIC_LENGTH = 120  # same as the topic box in index.html
 MAX_FIGURE_BYTES = 10 * 1024 * 1024
 FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 
