@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BS Paper Generator</title>
+<meta name="description" content="Type an absurd topic and get a fully formatted, entirely fictional research paper.">
+<!-- Web UI served by the local backend at "/". It talks to the backend through the API in
+     README "Web UI and API Contract"; opened without the backend it only shows an error. -->
+<link rel="stylesheet" href="assets/css/index.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="seal" aria-hidden="true">BS</div>
+    <h1>BS Paper Generator <small>Absurd topics, fictional papers</small></h1>
+  </div>
+  <span class="ethics-badge">Every paper generated here is entirely fictional</span>
+</header>
+
+<main class="layout">
+  <div class="col">
+    <section class="panel" aria-labelledby="compose-title">
+      <h2 id="compose-title"><span class="step-number">1</span>Enter an absurd topic</h2>
+      <form id="compose">
+        <label for="topic">Paper topic</label>
+        <textarea id="topic" rows="3" maxlength="120" required placeholder="e.g. The effect of cats walking on keyboards on quantum computers"></textarea>
+        <div class="chips" aria-label="Sample topics">
+          <button type="button" class="chip">The effect of cats walking on keyboards on quantum computers</button>
+          <button type="button" class="chip">Do the pearls in bubble tea have self-awareness?</button>
+          <button type="button" class="chip">The positive effect of all-nighters before finals on GPA</button>
+          <button type="button" class="chip">Statistical significance of being called "handsome" at the breakfast shop</button>
+        </div>
+        <div class="upload">
+          <label for="figure" class="visually-hidden">Upload an image for Figure 1 (optional)</label>
+          <span aria-hidden="true">Figure 1 (optional)</span>
+          <input id="figure" type="file" accept="image/*">
+        </div>
+        <button id="generate" class="button button-primary" type="submit">Generate</button>
+        <p class="hint">Flow: outline → writing → review → export. You act as the advisor and review twice, after the outline and after the reviews. Each section can be sent back at most 2 times.</p>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="pipeline-title">
+      <h2 id="pipeline-title"><span class="step-number">2</span>Progress</h2>
+      <ol class="stages">
+        <li class="stage" data-stage="outline" data-state="idle">
+          <div class="stage-head"><strong>Stage 1: Outline</strong><span class="status">Waiting</span></div>
+          <p>Write the title and outline, then wait for the advisor</p>
+          <div class="agents"><span class="agent" data-agent="title">Title</span><span class="agent" data-agent="outline">Outline</span></div>
+        </li>
+        <li class="stage" data-stage="writing" data-state="idle">
+          <div class="stage-head"><strong>Stage 2: Writing</strong><span class="status">Waiting</span></div>
+          <p>Three sections in parallel, then the abstract and conclusion</p>
+          <div class="agents">
+            <span class="parallel" title="Runs in parallel">⇉</span>
+            <span class="agent" data-agent="related_work">Related Work</span><span class="agent" data-agent="method">Method</span><span class="agent" data-agent="results">Results</span>
+            <span class="parallel" aria-hidden="true">→</span>
+            <span class="agent" data-agent="abstract">Abstract</span><span class="agent" data-agent="conclusion">Conclusion</span>
+          </div>
+        </li>
+        <li class="stage" data-stage="review" data-state="idle">
+          <div class="stage-head"><strong>Stage 3: Review</strong><span class="status">Waiting</span></div>
+          <p>Three reviewers in parallel; the advisor decides whether to send a section back</p>
+          <div class="agents">
+            <span class="parallel" title="Runs in parallel">⇉</span>
+            <span class="agent" data-agent="strict">Strict Reviewer</span><span class="agent" data-agent="savage">Savage Reviewer</span><span class="agent" data-agent="off_topic">Off-topic Reviewer</span>
+          </div>
+        </li>
+        <li class="stage" data-stage="export" data-state="idle">
+          <div class="stage-head"><strong>Stage 4: Export</strong><span class="status">Waiting</span></div>
+          <p>Export Word and PDF once the length and fake-author checks pass</p>
+          <div class="agents"><span class="agent" data-agent="checker">Checker</span><span class="agent" data-agent="exporter">Exporter</span></div>
+        </li>
+      </ol>
+      <ol class="log" id="log" aria-live="polite" aria-label="Run log"></ol>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="preview-title">
+    <div class="preview-bar">
+      <h2 id="preview-title"><span class="step-number">3</span>Paper preview</h2>
+      <button id="download-word" class="button button-ghost" type="button" disabled>Download Word</button>
+      <button id="download-pdf" class="button button-ghost" type="button" disabled>Download PDF</button>
+    </div>
+    <ul class="checks" id="checks" aria-label="Export checks">
+      <li class="check">Checked before export: watermark, fake authors, length</li>
+    </ul>
+    <div class="sheet-wrap">
+      <article class="sheet" id="sheet" lang="zh-Hant" aria-label="Paper content">
+        <div class="page-header" lang="en">Generated by AI nonsense. The content is entirely fictional.</div>
+        <div class="empty" id="empty">
+          <div class="seal" aria-hidden="true">BS</div>
+          <span lang="en">Enter a topic and the paper will grow here, section by section.</span>
+        </div>
+        <div id="paper" hidden></div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>Mobile Application Programming (115-1) Final Project · Microsoft Agent Framework + FastMCP</footer>
+
+<dialog id="advisor" aria-labelledby="advisor-title">
+  <form method="dialog" id="advisor-form">
+    <div class="dialog-head"><div class="seal" aria-hidden="true">✓</div><h2 id="advisor-title">Advisor review</h2></div>
+    <div class="dialog-body" id="advisor-body"></div>
+    <div class="dialog-foot" id="advisor-foot"></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="assets/js/index.js"></script>
+</body>
+</html>
