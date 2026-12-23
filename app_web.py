@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from core.main_agent import ROOT, load_tools
 from core.paper import Figure, Paper
-from core.progress import PROGRESS
+from core.progress import listener
 
 OUTPUT = ROOT / "output"
 PIPELINE_NAME = "paper_pipeline"
@@ -56,15 +56,13 @@ def find_pipeline() -> FunctionalWorkflow | None:
 
 async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
     """Run the pipeline, pausing at every advisor request until the page answers it."""
+    listener.set(run.send)  # report() calls reach this run live; drive() is its own task, so it stays local
     try:
         stream = pipeline.run(paper, stream=True)
         while True:
             requests = 0
             async for event in stream:
-                if event.type == PROGRESS:
-                    name, data = event.data
-                    run.send(name, data)
-                elif event.type == "request_info" and event.request_id:
+                if event.type == "request_info" and event.request_id:
                     requests += 1
                     run.pending.add(event.request_id)
                     run.send("request", {"request_id": event.request_id, **event.data})
