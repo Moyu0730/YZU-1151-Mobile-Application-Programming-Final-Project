@@ -1,0 +1,33 @@
+# Every PR needs approval from the owner of the paths it touches (enable "Require review from
+# Code Owners" in the main branch protection rule). Until a member's GitHub username is filled in,
+# the lead owns everything via the default rule.
+
+*                                 @Moyu0730
+
+# Role A (lead)
+/core/                            @Moyu0730
+/app.py                           @Moyu0730
+/app_devui.py                     @Moyu0730
+/requirements.txt                 @Moyu0730
+/pyproject.toml                   @Moyu0730
+/.pre-commit-config.yaml          @Moyu0730
+/.gitignore                       @Moyu0730
+/.gitattributes                   @Moyu0730
+/.editorconfig                    @Moyu0730
+/.github/                         @Moyu0730
+/index.html                       @Moyu0730
+/assets/                          @Moyu0730
+/README.md                        @Moyu0730
+
+# TODO: replace each placeholder with the member's GitHub username, then uncomment.
+# Role B (tim)
+# /tools/                         @TIM_GITHUB_USERNAME
+# /templates/                     @TIM_GITHUB_USERNAME
+# Role C (anna)
+# /mcp_servers/                   @ANNA_GITHUB_USERNAME
+# /mcp_tools.py                   @ANNA_GITHUB_USERNAME
+# Role D (mike)
+# /agents/                        @MIKE_GITHUB_USERNAME
+# /skills/                        @MIKE_GITHUB_USERNAME
+# Role E (01x)
+# /workflows/                     @01X_GITHUB_USERNAME

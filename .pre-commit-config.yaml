@@ -1,0 +1,54 @@
+# `pre-commit install` sets up both git hooks; checks run on commit, cache cleanup on push.
+# CI runs the same checks with `pre-commit run --all-files`.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: forbid-secrets-and-output
+        name: Forbid committing .env, sessions and generated output
+        entry: These files must never be committed (see README "Development Rules")
+        language: fail
+        files: '(^|/)\.env$|^session.*\.json$|^output/|^agent-file-memory/'
+      - id: forbid-chinese
+        name: Forbid Chinese characters (write runtime Chinese text with \u escapes)
+        # UTF-8 bytes of U+3000-U+9FFF (CJK symbols, kana, ideographs) and U+FF00-U+FFFF (full-width forms).
+        entry: '\xe3[\x80-\xbf]{2}|[\xe4-\xe9][\x80-\xbf]{2}|\xef[\xbc-\xbf][\x80-\xbf]'
+        language: pygrep
+        types: [text]
+      - id: mypy
+        name: mypy (strict)
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: clean-python-cache
+        name: Delete Python caches before push
+        entry: python -c "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for name in ('__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache') for p in pathlib.Path('.').rglob(name) if '.venv' not in p.parts]"
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

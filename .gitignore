@@ -1,0 +1,5 @@
+.env
+output/
+session*.json
+agent-file-memory/
+__pycache__/
