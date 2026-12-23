@@ -20,8 +20,8 @@
     3. **Pull request flow**
         1. Push your branch and open a PR into `main`, and fill in the template
         2. Wait for CI; fix and push again until both jobs pass
-        3. moyu reviews: approve, or ask for changes
-        4. Merge after the approval. If GitHub reports a conflict, merge `main` into your branch, keep both sides, and push
+        3. moyu reviews: approve, or ask for changes. If GitHub reports a conflict, merge `main` into your branch, keep both sides, and push
+        4. moyu merges the PR after approving it; the author does not press Merge
 * Project Progress Structure
     ```
     YZU-1151-Mobile-Application-Programming-Final-Project/
