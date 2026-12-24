@@ -47,6 +47,12 @@ function renderChecks(checks) {
   }));
 }
 
+// The backend explains a refusal in "detail" (for example, the pipeline is not merged yet).
+async function failure(response, action) {
+  const detail = await response.json().then((body) => body.detail, () => null);
+  return `${action} (HTTP ${response.status})${typeof detail === "string" ? `: ${detail}` : ""}`;
+}
+
 function toast(message) {
   const node = $("#toast");
   node.textContent = message;
@@ -224,7 +230,7 @@ async function answer(id, request) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id: request.request_id, ...decision }),
   });
-  if (!response.ok) toast(`Failed to send the review decision (HTTP ${response.status})`);
+  if (!response.ok) toast(await failure(response, "Failed to send the review decision"));
 }
 
 // ---------- Run ----------
@@ -273,7 +279,7 @@ $("#compose").addEventListener("submit", async (event) => {
     const figure = $("#figure").files[0];
     if (figure) form.append("figure", figure);
     const response = await fetch(API, { method: "POST", body: form });
-    if (!response.ok) throw new Error(`Failed to create the paper (HTTP ${response.status})`);
+    if (!response.ok) throw new Error(await failure(response, "Failed to create the paper"));
     currentId = (await response.json()).id;
     log(`Topic received: "${topic}"`);
     await listen(currentId);
@@ -282,7 +288,7 @@ $("#compose").addEventListener("submit", async (event) => {
     log("Done! The paper is ready to download");
     toast("Paper generated");
   } catch (error) {
-    const message = error instanceof TypeError ? "Cannot reach the backend. Start the local backend first" : error.message;
+    const message = error instanceof TypeError ? "Cannot reach the backend. Start it with: python app_web.py" : error.message;
     log(`Error: ${message}`);
     toast(message);
   } finally {
@@ -303,3 +309,42 @@ for (const format of ["word", "pdf"]) {
     location.href = `${API}/${encodeURIComponent(currentId)}/download?format=${ext}`;
   });
 }
+
+$("#figure").addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  $("#figure-name").textContent = file ? `Figure: ${file.name}` : "Add a figure (optional)";
+});
+
+// ---------- Control Panel ----------
+// Look settings, saved in this browser only. Defaults are the options checked in index.html.
+const SETTINGS_KEY = "bs-settings";
+const controls = $("#controls");
+const DEFAULTS = Object.fromEntries(new FormData(controls));
+const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) ?? {};
+let settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, saved[name] ?? value]));
+
+function applySettings() {
+  const root = document.documentElement;
+  const { scale, ...options } = settings;  // every other option is a data-* attribute the CSS reads
+  Object.assign(root.dataset, options);
+  root.style.setProperty("--scale", scale);
+}
+
+for (const [name, value] of Object.entries(settings)) {
+  const input = controls.querySelector(`input[name="${name}"][value="${value}"]`);
+  if (input) input.checked = true;
+  else settings[name] = DEFAULTS[name];  // a saved value this page no longer offers
+}
+applySettings();
+
+controls.addEventListener("change", () => {
+  settings = Object.fromEntries(new FormData(controls));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  applySettings();
+});
+// The form puts the checked defaults back by itself.
+controls.addEventListener("reset", () => {
+  settings = { ...DEFAULTS };
+  localStorage.removeItem(SETTINGS_KEY);
+  applySettings();
+});

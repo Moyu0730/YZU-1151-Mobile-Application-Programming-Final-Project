@@ -18,12 +18,16 @@ Help the user pick and sharpen a topic, and use your tools and skills when they 
 Everything you produce is fiction: invent journals, authors and data, and never name a real researcher."""
 
 
+def is_merged(module: str) -> bool:
+    """Whether a teammate's module exists in this repo (not missing, not a bare folder, not a third-party package)."""
+    spec = importlib.util.find_spec(module)
+    return spec is not None and spec.origin is not None and Path(spec.origin).resolve().is_relative_to(ROOT)
+
+
 def load_tools(module: str, name: str) -> list[Any]:
     """Return a teammate's tool list, or an empty list while their module is not merged yet."""
     # shortcut: a module not merged yet gives [], remove once tools/, mcp_tools.py and paper_agents/ are on main
-    spec = importlib.util.find_spec(module)
-    # Missing, a folder without __init__.py yet, or a third-party package of the same name.
-    if spec is None or spec.origin is None or not Path(spec.origin).resolve().is_relative_to(ROOT):
+    if not is_merged(module):
         return []
     return list(getattr(importlib.import_module(module), name))
 
