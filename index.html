@@ -217,14 +217,14 @@
       <button id="download-pdf" class="button button-ghost" type="button" aria-label="Download PDF" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>PDF</button>
     </div>
     <div class="sheet-wrap">
-      <article class="sheet" id="sheet" lang="zh-Hant" aria-label="Paper content">
+      <article class="sheet" id="empty" lang="en">
         <div class="page-header"></div>  <!-- core.paper.WATERMARK, set by index.js -->
-        <div class="empty" id="empty">
+        <div class="empty">
           <div class="seal" aria-hidden="true">BS</div>
-          <span lang="en">Your paper appears here.</span>
+          <span>Your paper appears here.</span>
         </div>
-        <div id="paper" hidden></div>
       </article>
+      <div id="paper" class="sheets" lang="en" aria-label="Paper content" hidden></div>
     </div>
   </section>
 </main>
