@@ -164,6 +164,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 /* Preview */
 .preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .preview-bar h2 { margin: 0; }
+.preview-bar .button { display: inline-flex; align-items: center; gap: 6px; }
 .checks { list-style: none; margin: 0 auto 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .check { font-size: 12px; padding: 2px 9px; border-radius: 6px; background: var(--chip); color: var(--muted); }
 .check[data-state="pass"] { background: var(--ok-soft); color: var(--ok); }
