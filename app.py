@@ -5,7 +5,7 @@ import contextlib
 
 from agent_framework import AgentSession, Content, Message, SupportsAgentRun
 
-from core.main_agent import agent
+from core.main_agent import agent, start_buzzword_server
 from core.session import load_session, save_session
 
 EXIT_WORDS = {"exit", "quit"}
@@ -55,5 +55,6 @@ async def chat() -> None:
 
 
 if __name__ == "__main__":
+    start_buzzword_server()
     with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C quits; the chat is already saved
         asyncio.run(chat())

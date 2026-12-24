@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from core.main_agent import ROOT, agent, load_tools
+import mcp_tools
+from core.main_agent import BUZZWORD_ADDRESS, ROOT, agent, load_tools, port_open, start_buzzword_server
 
 
 def test_agent_is_created() -> None:
@@ -33,3 +34,15 @@ def test_project_module_gives_its_tools(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(sys.modules[name], "FAKE_TOOLS", ["a", "b"], raising=False)
     assert load_tools(name, "FAKE_TOOLS") == ["a", "b"]
     assert Path(sys.modules[name].__file__ or "").is_relative_to(ROOT)
+
+
+def test_buzzword_address_matches_mcp_tools() -> None:
+    host, port = BUZZWORD_ADDRESS
+    urls = [getattr(tool, "url", "") for tool in mcp_tools.MCP_TOOLS if tool.name == "buzzword_server"]
+    assert urls == [f"http://{host}:{port}/mcp"]
+
+
+def test_buzzword_server_starts_once() -> None:
+    start_buzzword_server()
+    assert port_open(BUZZWORD_ADDRESS)
+    start_buzzword_server()  # already running: returns without a second server fighting for the port
