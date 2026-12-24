@@ -3,10 +3,27 @@
 // API contract: README "Web UI and API Contract".
 const API = "/api/papers";
 const MAX_RETRY = 2;
-const LABELS = { title: "Title", outline: "Outline", related_work: "Related Work", method: "Method",
+const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction", related_work: "Related Work", method: "Method",
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
-const HEADINGS = { related_work: "1. Related Work", method: "2. Method", results: "3. Results", conclusion: "4. Conclusion" };
-const REDO_SECTIONS = ["related_work", "method", "results", "abstract", "conclusion"];
+const REDO_SECTIONS = ["introduction", "related_work", "method", "results", "abstract", "conclusion"];
+
+// Paper Format (README). These mirror core/paper.py; tests/test_paper.py fails if they drift apart.
+const WATERMARK = "\u672c\u6587\u7531 AI \u552c\u721b\u7522\u751f\uff0c\u5167\u5bb9\u7d14\u5c6c\u865b\u69cb";
+const BODY_SECTIONS = ["introduction", "related_work", "method", "results", "conclusion"];
+const PAPER_HEADINGS = {
+  abstract: "\u6458\u8981",
+  introduction: "\u4e00\u3001\u7dd2\u8ad6",
+  related_work: "\u4e8c\u3001\u6587\u737b\u63a2\u8a0e",
+  method: "\u4e09\u3001\u7814\u7a76\u65b9\u6cd5",
+  results: "\u56db\u3001\u7814\u7a76\u7d50\u679c",
+  conclusion: "\u4e94\u3001\u7d50\u8ad6",
+  references: "\u53c3\u8003\u6587\u737b",
+};
+const KEYWORDS_LABEL = "\u95dc\u9375\u8a5e\uff1a";
+const LIST_SEPARATOR = "\u3001";
+const FIGURE_LABEL = "\u5716";
+const TABLE_LABEL = "\u8868";
+const CAPTION_GAP = "\u3000";
 const STAGE_TEXT = { idle: "Waiting", running: "Running", review: "Needs review", done: "Done" };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -86,16 +103,17 @@ function apaAuthors(authors) {
   return authors.length > 1 ? `${authors.slice(0, -1).join(", ")}, & ${authors.at(-1)}` : authors.join("");
 }
 
-function figureNode({ caption, path }) {
+// Figure captions go below the figure, table captions above the table, both numbered from 1.
+function figureNode({ caption, path }, number) {
   const figure = el("figure");
   const image = el("img");
   image.src = `/${path}`;
   image.alt = caption;
-  figure.append(image, el("figcaption", "", caption));
+  figure.append(image, el("figcaption", "", `${FIGURE_LABEL} ${number}${CAPTION_GAP}${caption}`));
   return figure;
 }
 
-function tableNode({ caption, headers, rows }) {
+function tableNode({ caption, headers, rows }, number) {
   const fragment = document.createDocumentFragment();
   const table = el("table");
   const headRow = el("tr");
@@ -105,7 +123,7 @@ function tableNode({ caption, headers, rows }) {
   const tbody = el("tbody");
   rows.forEach((row) => { const tr = el("tr"); row.forEach((c) => tr.append(el("td", "", c))); tbody.append(tr); });
   table.append(thead, tbody);
-  fragment.append(el("div", "table-caption", caption), table);
+  fragment.append(el("div", "table-caption", `${TABLE_LABEL} ${number}${CAPTION_GAP}${caption}`), table);
   return fragment;
 }
 
@@ -130,25 +148,29 @@ function renderPaper() {
   root.append(authors, el("p", "paper-affiliations", affiliations.map((a, i) => `${i + 1} ${a}`).join("   ")));
 
   const abstractSection = el("section", "abstract");
-  abstractSection.append(el("h3", "", "Abstract"));
+  abstractSection.append(el("h3", "", PAPER_HEADINGS.abstract));
   if (p.abstract) {
     paragraphs(abstractSection, p.abstract, revised("abstract"));
-    if (p.keywords?.length) abstractSection.append(el("p", "keywords", `Keywords: ${p.keywords.join(", ")}`));
+    if (p.keywords?.length) {
+      const line = el("p", "keywords");
+      line.append(el("b", "", KEYWORDS_LABEL), p.keywords.join(LIST_SEPARATOR));
+      abstractSection.append(line);
+    }
   } else skeleton(abstractSection);
   root.append(abstractSection);
 
-  for (const section of ["related_work", "method", "results", "conclusion"]) {
-    root.append(el("h3", "", HEADINGS[section]));
+  for (const section of BODY_SECTIONS) {
+    root.append(el("h3", "", PAPER_HEADINGS[section]));
     if (!p[section]) { skeleton(root, 4); continue; }
     paragraphs(root, p[section], revised(section));
     if (section === "results") {
-      (p.figures ?? []).forEach((f) => root.append(figureNode(f)));
-      (p.tables ?? []).forEach((t) => root.append(tableNode(t)));
+      (p.figures ?? []).forEach((f, i) => root.append(figureNode(f, i + 1)));
+      (p.tables ?? []).forEach((t, i) => root.append(tableNode(t, i + 1)));
     }
   }
 
   if (p.references?.length) {
-    root.append(el("h3", "", "References"));
+    root.append(el("h3", "", PAPER_HEADINGS.references));
     for (const r of p.references) {
       const ref = el("li", "reference", `${apaAuthors(r.authors)} (${r.year}). ${r.title}. `);
       ref.append(el("i", "", [r.journal, r.volume].filter(Boolean).join(", ")));
@@ -363,3 +385,6 @@ controls.addEventListener("reset", () => {
   localStorage.removeItem(SETTINGS_KEY);
   applySettings();
 });
+
+$(".page-header").textContent = WATERMARK;
+updateOverall();

@@ -254,28 +254,32 @@ textarea:focus, select:focus { border-color: var(--run); }
 .check[data-state="fail"] { background: var(--bad-soft); color: var(--bad); }
 
 .sheet-wrap { background: var(--desk); border-radius: var(--radius); padding: 28px; overflow: auto; }
-/* The page stays white paper in every theme. */
-.sheet { font-size-adjust: none; --surface: #ffffff; --ink: #1d2230; --muted: #5d6475; --ok: #2f7a4f; --warn: #9a6700; --run: #2a5db0;
-         color: var(--ink); background: var(--surface); max-width: 794px; min-height: 1123px; margin: 0 auto; padding: 56px 72px 72px;
-         box-shadow: 0 2px 12px rgba(0,0,0,.12); font-family: var(--serif); font-size: 15px; line-height: 1.9; position: relative; }
-.page-header { position: absolute; top: 18px; left: 72px; right: 72px; text-align: center; font-family: var(--sans);
-               font-size: 11px; color: var(--accent); border-bottom: 1px solid var(--accent-soft); padding-bottom: 6px; letter-spacing: .08em; }
-.paper-title { text-align: center; font-size: 24px; line-height: 1.5; margin: 24px 0 12px; }
-.paper-authors { text-align: center; font-size: 15px; margin: 0; }
-.paper-affiliations { text-align: center; font-size: 13px; color: var(--muted); margin: 2px 0 24px; }
-.abstract { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 12px 0; margin-bottom: 20px; font-size: 14px; }
-.abstract h3, .sheet h3 { font-size: 17px; margin: 22px 0 8px; }
-.abstract h3 { text-align: center; margin-top: 0; }
-.sheet p { margin: 0 0 10px; text-indent: 2em; text-align: justify; }
-.keywords { text-indent: 0 !important; font-size: 13px; }
-figure { margin: 18px 0; text-align: center; }
+/* The page stays white paper in every theme, typeset to README "Paper Format": A4, 2.54 cm margins, 12 pt body. */
+.sheet { font-size-adjust: none; --surface: #ffffff; --ink: #000000; --muted: #444444; --ok: #2f7a4f; --warn: #9a6700; --run: #2a5db0;
+         --paper-font: "Times New Roman", PMingLiU, "Noto Serif TC", "Songti TC", serif;
+         color: var(--ink); background: var(--surface); width: 100%; max-width: 210mm; min-height: 297mm; margin: 0 auto;
+         padding: 25.4mm; box-shadow: 0 2px 12px rgba(0,0,0,.12); font-family: var(--paper-font); font-size: 12pt; line-height: 1.5;
+         position: relative; }
+.page-header { position: absolute; top: 12.7mm; left: 25.4mm; right: 25.4mm; text-align: center; font-size: 9pt; line-height: 1.4;
+               color: var(--muted); border-bottom: .5pt solid var(--muted); padding-bottom: 2pt; }
+.paper-title { text-align: center; font-size: 18pt; font-weight: 700; line-height: 1.4; margin: 0 0 12pt; }
+.sheet .paper-authors { text-align: center; font-size: 12pt; margin: 0; text-indent: 0; }
+.sheet .paper-affiliations { text-align: center; font-size: 10pt; margin: 0 0 18pt; text-indent: 0; white-space: pre-wrap; }
+.abstract { margin: 0 2em 18pt; }
+.sheet h3 { font-size: 14pt; font-weight: 700; margin: 18pt 0 6pt; text-align: left; }
+.abstract h3 { font-size: 12pt; text-align: center; margin: 0 0 6pt; }
+.sheet p { margin: 0; text-indent: 2em; text-align: justify; }
+.sheet .keywords { text-indent: 0; margin-top: 6pt; }
+figure { margin: 12pt 0; text-align: center; }
 figure img, figure svg { max-width: 100%; height: auto; }
-figcaption, .table-caption { font-size: 13px; text-align: center; }
-table { border-collapse: collapse; margin: 6px auto 18px; font-size: 13px; font-family: var(--sans); }
-th, td { padding: 6px 14px; text-align: center; }
-thead th { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); }
-tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
-.reference { padding-left: 2em; text-indent: -2em; font-size: 13px; margin: 0 0 6px; list-style: none; }
+figcaption, .table-caption { font-size: 10pt; text-align: center; margin-top: 4pt; }
+.table-caption { margin: 12pt 0 4pt; }
+/* Three-line table: thick top and bottom rules, a thin rule under the header, no vertical lines. */
+table { border-collapse: collapse; margin: 0 auto 12pt; font-size: 10pt; font-family: inherit; }
+th, td { padding: 3pt 12pt; text-align: center; }
+thead th { border-top: 1.5pt solid var(--ink); border-bottom: .75pt solid var(--ink); }
+tbody tr:last-child td { border-bottom: 1.5pt solid var(--ink); }
+.reference { padding-left: 2em; text-indent: -2em; margin: 0; list-style: none; text-align: left; }
 .revised { background: var(--warn-soft); border-radius: 4px; }
 .skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #f0eee8, #e5e2d9, #f0eee8);
             background-size: 200% 100%; animation: shimmer 1.4s linear infinite; margin: 10px 0; }

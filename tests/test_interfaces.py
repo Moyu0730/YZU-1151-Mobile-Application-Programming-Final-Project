@@ -8,7 +8,7 @@ import pytest
 from agent_framework import Agent, FunctionalWorkflow, FunctionTool, MCPStdioTool, MCPStreamableHTTPTool, Workflow
 
 from core.main_agent import is_merged
-from core.paper import SECTIONS
+from core.paper import SECTIONS, Paper
 
 
 def merged(module: str) -> ModuleType:
@@ -26,6 +26,9 @@ def test_tools() -> None:
 def test_checker() -> None:
     check_paper = merged("tools.checker").check_paper
     assert list(inspect.signature(check_paper).parameters) == ["paper"]
+    errors = check_paper(Paper(topic="x"))
+    assert isinstance(errors, list)
+    assert errors, "a paper with no sections must fail the README Paper Format checks"
 
 
 def test_exporter() -> None:
