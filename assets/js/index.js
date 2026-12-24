@@ -310,8 +310,10 @@ $("#compose").addEventListener("submit", async (event) => {
   }
 });
 
+const countTopic = () => { $("#topic-count").textContent = `${$("#topic").value.length} / 120`; };
+$("#topic").addEventListener("input", countTopic);
 document.querySelectorAll(".chip").forEach((chip) =>
-  chip.addEventListener("click", () => { $("#topic").value = chip.textContent; $("#topic").focus(); }));
+  chip.addEventListener("click", () => { $("#topic").value = chip.textContent; countTopic(); $("#topic").focus(); }));
 
 // The advisor must decide; Esc must not silently skip a review.
 $("#advisor").addEventListener("cancel", (event) => event.preventDefault());

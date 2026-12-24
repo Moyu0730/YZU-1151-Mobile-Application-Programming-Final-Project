@@ -142,8 +142,12 @@
       <h2 id="compose-title">Topic</h2>
       <form id="compose">
         <label for="topic" class="visually-hidden">Paper topic</label>
-        <textarea id="topic" rows="2" maxlength="120" required placeholder="Type an absurd topic"></textarea>
-        <div class="chips" aria-label="Sample topics">
+        <div class="topic-box">
+          <textarea id="topic" rows="3" maxlength="120" required placeholder="Type an absurd topic"></textarea>
+          <span id="topic-count" class="topic-count" aria-hidden="true">0 / 120</span>
+        </div>
+        <p class="chips-label" id="chips-label">Or try one</p>
+        <div class="chips" role="group" aria-labelledby="chips-label">
           <button type="button" class="chip">Cats on keyboards and quantum computers</button>
           <button type="button" class="chip">Self-aware bubble tea pearls</button>
           <button type="button" class="chip">All-nighters raise GPA</button>

@@ -160,11 +160,20 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 /* Compose */
 label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px; }
-textarea, select { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); resize: vertical; }
+textarea, select { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); resize: none; }
 textarea:focus, select:focus { border-color: var(--run); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
-.chip { border: 0; background: var(--chip); color: var(--muted); border-radius: 999px; padding: 3px 11px; font-size: 12px; cursor: pointer; }
-.chip:hover { color: var(--accent); }
+.topic-box { position: relative; }
+.topic-box textarea { display: block; padding-bottom: 26px; }
+.topic-count { position: absolute; right: 10px; bottom: 7px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+               pointer-events: none; }
+.chips-label { margin: 14px 0 6px; font-size: 12px; color: var(--muted); }
+.chips { display: grid; gap: 4px; margin: 0 0 14px; }
+/* One suggestion per row, so long and short topics line up. */
+.chip { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; color: var(--ink); text-align: left;
+        border-radius: var(--radius-sm); padding: 6px 10px; font-size: 13px; cursor: pointer; }
+.chip::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .6; }
+.chip:hover { background: var(--chip); color: var(--accent); }
+.chip:hover::before { opacity: 1; }
 .upload { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 12px; font-size: 13px; font-weight: 400;
           color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-sm); cursor: pointer; }
 .upload:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
