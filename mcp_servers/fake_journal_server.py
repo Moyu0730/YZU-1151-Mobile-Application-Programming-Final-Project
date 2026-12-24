@@ -1,6 +1,5 @@
-from typing import TypedDict
-
 from fastmcp import FastMCP
+from typing_extensions import TypedDict
 
 mcp = FastMCP(name="fake_journal_server")
 
