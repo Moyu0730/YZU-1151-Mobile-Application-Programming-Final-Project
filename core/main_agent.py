@@ -1,7 +1,12 @@
 """Main chat agent: a Harness Agent wired to every role's tools, the skills and web search."""
 
+import atexit
 import importlib
 import importlib.util
+import socket
+import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +16,8 @@ from core.client import client
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_PATH = ROOT / "skills"
+BUZZWORD_SERVER = ROOT / "mcp_servers" / "buzzword_server.py"
+BUZZWORD_ADDRESS = ("127.0.0.1", 8000)  # the url of buzzword_server in mcp_tools.py
 
 INSTRUCTIONS = """You are the assistant of the BS Paper Generator, a course project that turns an absurd topic
 into a fully fictional research paper. Always reply in Traditional Chinese (zh-TW).
@@ -31,6 +38,29 @@ def load_tools(module: str, name: str) -> list[Any]:
     if not is_merged(module):
         return []
     return list(getattr(importlib.import_module(module), name))
+
+
+def port_open(address: tuple[str, int]) -> bool:
+    """Whether something accepts connections at this address."""
+    with socket.socket() as probe:
+        return probe.connect_ex(address) == 0
+
+
+def start_buzzword_server(timeout: float = 30) -> None:
+    """Run the HTTP buzzword MCP server in the background until this program exits, unless one already runs."""
+    if not is_merged("mcp_tools") or port_open(BUZZWORD_ADDRESS):
+        return
+    server = subprocess.Popen(  # noqa: S603 - fixed interpreter and script path, no user input
+        [sys.executable, str(BUZZWORD_SERVER)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    atexit.register(server.terminate)
+    deadline = time.monotonic() + timeout
+    while not port_open(BUZZWORD_ADDRESS):
+        if server.poll() is not None or time.monotonic() > deadline:
+            raise RuntimeError(
+                f"The buzzword server did not start; run python {BUZZWORD_SERVER.relative_to(ROOT)} to see why"
+            )
+        time.sleep(0.2)
 
 
 agent = create_harness_agent(
