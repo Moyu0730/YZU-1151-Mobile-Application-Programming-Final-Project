@@ -44,7 +44,7 @@
         </div>
         <div class="mini-panel">
           <b>Progress</b>
-          <div class="mini-stage"><span>Outline</span><i class="mini-done">Done</i></div>
+          <div class="mini-stage"><span>Outline</span><i>Done</i></div>
           <div class="mini-stage mini-running"><span>Writing</span><i>Running</i></div>
         </div>
       </div>
@@ -142,8 +142,12 @@
       <h2 id="compose-title">Topic</h2>
       <form id="compose">
         <label for="topic" class="visually-hidden">Paper topic</label>
-        <textarea id="topic" rows="2" maxlength="120" required placeholder="Type an absurd topic"></textarea>
-        <div class="chips" aria-label="Sample topics">
+        <div class="topic-box">
+          <textarea id="topic" rows="3" maxlength="120" required placeholder="Type an absurd topic"></textarea>
+          <span id="topic-count" class="topic-count" aria-hidden="true">0 / 120</span>
+        </div>
+        <p class="chips-label" id="chips-label">Or try one</p>
+        <div class="chips" role="group" aria-labelledby="chips-label">
           <button type="button" class="chip">Cats on keyboards and quantum computers</button>
           <button type="button" class="chip">Self-aware bubble tea pearls</button>
           <button type="button" class="chip">All-nighters raise GPA</button>
@@ -158,28 +162,44 @@
     </section>
 
     <section class="panel" aria-labelledby="pipeline-title">
-      <h2 id="pipeline-title">Progress</h2>
+      <div class="progress-head">
+        <h2 id="pipeline-title">Progress</h2>
+        <span id="overall-text">0 / 13</span>
+      </div>
+      <div id="overall" class="overall" role="progressbar" aria-labelledby="pipeline-title" aria-valuemin="0" aria-valuemax="13" aria-valuenow="0"><span></span></div>
       <ol class="stages">
         <li class="stage" data-stage="outline" data-state="idle">
-          <div class="stage-head"><strong>Outline</strong><span class="status">Waiting</span></div>
-          <div class="agents"><span class="agent" data-agent="title">Title</span><span class="agent" data-agent="outline">Outline</span></div>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Outline</strong><span class="status">Waiting</span></div>
+            <div class="agents"><span class="agent" data-agent="title">Title</span><span class="agent" data-agent="outline">Outline</span></div>
+          </div>
         </li>
         <li class="stage" data-stage="writing" data-state="idle">
-          <div class="stage-head"><strong>Writing</strong><span class="status">Waiting</span></div>
-          <div class="agents">
-            <span class="agent" data-agent="related_work">Related Work</span><span class="agent" data-agent="method">Method</span><span class="agent" data-agent="results">Results</span>
-            <span class="agent" data-agent="abstract">Abstract</span><span class="agent" data-agent="conclusion">Conclusion</span>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Writing</strong><span class="status">Waiting</span></div>
+            <div class="agents">
+              <span class="agent" data-agent="introduction">Introduction</span><span class="agent" data-agent="related_work">Related Work</span><span class="agent" data-agent="method">Method</span><span class="agent" data-agent="results">Results</span>
+              <span class="agent" data-agent="abstract">Abstract</span><span class="agent" data-agent="conclusion">Conclusion</span>
+            </div>
           </div>
         </li>
         <li class="stage" data-stage="review" data-state="idle">
-          <div class="stage-head"><strong>Review</strong><span class="status">Waiting</span></div>
-          <div class="agents">
-            <span class="agent" data-agent="strict">Strict</span><span class="agent" data-agent="savage">Savage</span><span class="agent" data-agent="off_topic">Off-topic</span>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Review</strong><span class="status">Waiting</span></div>
+            <div class="agents">
+              <span class="agent" data-agent="strict">Strict</span><span class="agent" data-agent="savage">Savage</span><span class="agent" data-agent="off_topic">Off-topic</span>
+            </div>
           </div>
         </li>
         <li class="stage" data-stage="export" data-state="idle">
-          <div class="stage-head"><strong>Export</strong><span class="status">Waiting</span></div>
-          <div class="agents"><span class="agent" data-agent="checker">Checker</span><span class="agent" data-agent="exporter">Exporter</span></div>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Export</strong><span class="status">Waiting</span></div>
+            <div class="agents"><span class="agent" data-agent="checker">Checker</span><span class="agent" data-agent="exporter">Exporter</span></div>
+          </div>
         </li>
       </ol>
       <details class="log-box">
@@ -197,14 +217,14 @@
       <button id="download-pdf" class="button button-ghost" type="button" aria-label="Download PDF" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>PDF</button>
     </div>
     <div class="sheet-wrap">
-      <article class="sheet" id="sheet" lang="zh-Hant" aria-label="Paper content">
-        <div class="page-header" lang="en">Generated by AI nonsense. The content is entirely fictional.</div>
-        <div class="empty" id="empty">
+      <article class="sheet" id="empty" lang="en">
+        <div class="page-header"></div>  <!-- core.paper.WATERMARK, set by index.js -->
+        <div class="empty">
           <div class="seal" aria-hidden="true">BS</div>
-          <span lang="en">Your paper appears here.</span>
+          <span>Your paper appears here.</span>
         </div>
-        <div id="paper" hidden></div>
       </article>
+      <div id="paper" class="sheets" lang="en" aria-label="Paper content" hidden></div>
     </div>
   </section>
 </main>
