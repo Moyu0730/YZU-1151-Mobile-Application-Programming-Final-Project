@@ -299,7 +299,7 @@ textarea:focus, select:focus { border-color: var(--run); }
             background-size: 200% 100%; animation: shimmer 1.4s linear infinite; margin: 10px 0; }
 .skeleton.short { width: 60%; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-.empty { text-align: center; color: var(--muted); font-family: var(--sans); padding-top: 300px; }
+.empty { text-align: center; color: var(--muted); padding-top: 300px; }
 .empty .seal { margin: 0 auto 14px; width: 48px; height: 48px; font-size: 24px; opacity: .85; }
 
 /* Dialog */
