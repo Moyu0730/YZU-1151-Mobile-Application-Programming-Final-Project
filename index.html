@@ -44,7 +44,7 @@
         </div>
         <div class="mini-panel">
           <b>Progress</b>
-          <div class="mini-stage"><span>Outline</span><i class="mini-done">Done</i></div>
+          <div class="mini-stage"><span>Outline</span><i>Done</i></div>
           <div class="mini-stage mini-running"><span>Writing</span><i>Running</i></div>
         </div>
       </div>
@@ -158,28 +158,44 @@
     </section>
 
     <section class="panel" aria-labelledby="pipeline-title">
-      <h2 id="pipeline-title">Progress</h2>
+      <div class="progress-head">
+        <h2 id="pipeline-title">Progress</h2>
+        <span id="overall-text">0 / 12</span>
+      </div>
+      <div id="overall" class="overall" role="progressbar" aria-labelledby="pipeline-title" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0"><span></span></div>
       <ol class="stages">
         <li class="stage" data-stage="outline" data-state="idle">
-          <div class="stage-head"><strong>Outline</strong><span class="status">Waiting</span></div>
-          <div class="agents"><span class="agent" data-agent="title">Title</span><span class="agent" data-agent="outline">Outline</span></div>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Outline</strong><span class="status">Waiting</span></div>
+            <div class="agents"><span class="agent" data-agent="title">Title</span><span class="agent" data-agent="outline">Outline</span></div>
+          </div>
         </li>
         <li class="stage" data-stage="writing" data-state="idle">
-          <div class="stage-head"><strong>Writing</strong><span class="status">Waiting</span></div>
-          <div class="agents">
-            <span class="agent" data-agent="related_work">Related Work</span><span class="agent" data-agent="method">Method</span><span class="agent" data-agent="results">Results</span>
-            <span class="agent" data-agent="abstract">Abstract</span><span class="agent" data-agent="conclusion">Conclusion</span>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Writing</strong><span class="status">Waiting</span></div>
+            <div class="agents">
+              <span class="agent" data-agent="related_work">Related Work</span><span class="agent" data-agent="method">Method</span><span class="agent" data-agent="results">Results</span>
+              <span class="agent" data-agent="abstract">Abstract</span><span class="agent" data-agent="conclusion">Conclusion</span>
+            </div>
           </div>
         </li>
         <li class="stage" data-stage="review" data-state="idle">
-          <div class="stage-head"><strong>Review</strong><span class="status">Waiting</span></div>
-          <div class="agents">
-            <span class="agent" data-agent="strict">Strict</span><span class="agent" data-agent="savage">Savage</span><span class="agent" data-agent="off_topic">Off-topic</span>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Review</strong><span class="status">Waiting</span></div>
+            <div class="agents">
+              <span class="agent" data-agent="strict">Strict</span><span class="agent" data-agent="savage">Savage</span><span class="agent" data-agent="off_topic">Off-topic</span>
+            </div>
           </div>
         </li>
         <li class="stage" data-stage="export" data-state="idle">
-          <div class="stage-head"><strong>Export</strong><span class="status">Waiting</span></div>
-          <div class="agents"><span class="agent" data-agent="checker">Checker</span><span class="agent" data-agent="exporter">Exporter</span></div>
+          <span class="marker" aria-hidden="true"></span>
+          <div class="stage-body">
+            <div class="stage-head"><strong>Export</strong><span class="status">Waiting</span></div>
+            <div class="agents"><span class="agent" data-agent="checker">Checker</span><span class="agent" data-agent="exporter">Exporter</span></div>
+          </div>
         </li>
       </ol>
       <details class="log-box">

@@ -37,6 +37,18 @@ function setStage(stage, value) {
 function setAgent(agent, value) {
   const node = $(`.agent[data-agent="${agent}"]`);
   if (node) node.dataset.state = value;
+  updateOverall();
+}
+
+// The bar at the top of Progress: how many agents are done.
+function updateOverall() {
+  const agents = document.querySelectorAll(".agent");
+  const done = [...agents].filter((a) => a.dataset.state === "done").length;
+  const bar = $("#overall");
+  bar.style.setProperty("--done", done / agents.length);
+  bar.setAttribute("aria-valuemax", agents.length);
+  bar.setAttribute("aria-valuenow", done);
+  $("#overall-text").textContent = `${done} / ${agents.length}`;
 }
 
 function renderChecks(checks) {
@@ -255,6 +267,7 @@ function reset() {
   paper = null;
   document.querySelectorAll(".stage").forEach((s) => setStage(s.dataset.stage, "idle"));
   document.querySelectorAll(".agent").forEach((a) => delete a.dataset.state);
+  updateOverall();
   $("#log").replaceChildren();
   $("#paper").replaceChildren();
   $("#paper").hidden = true;
