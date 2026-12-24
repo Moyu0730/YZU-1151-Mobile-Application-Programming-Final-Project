@@ -27,60 +27,64 @@
 <!-- The checked options are the defaults; Reset returns to them. -->
 <form id="controls" class="controls" popover aria-label="Control Panel">
   <button class="close" type="button" popovertarget="controls" popovertargetaction="hide" aria-label="Close">&times;</button>
-  <fieldset>
-    <legend>Palette</legend>
-    <div class="palettes">
-      <label class="palette-card" data-palette="paper"><input type="radio" name="palette" value="paper" checked><span class="preview"></span>Paper</label>
-      <label class="palette-card" data-palette="ocean"><input type="radio" name="palette" value="ocean"><span class="preview"></span>Ocean</label>
-      <label class="palette-card" data-palette="forest"><input type="radio" name="palette" value="forest"><span class="preview"></span>Forest</label>
-      <label class="palette-card" data-palette="lavender"><input type="radio" name="palette" value="lavender"><span class="preview"></span>Lavender</label>
-      <label class="palette-card" data-palette="sakura"><input type="radio" name="palette" value="sakura"><span class="preview"></span>Sakura</label>
-      <label class="palette-card" data-palette="sand"><input type="radio" name="palette" value="sand"><span class="preview"></span>Sand</label>
-      <label class="palette-card" data-palette="midnight"><input type="radio" name="palette" value="midnight"><span class="preview"></span>Midnight</label>
-      <label class="palette-card" data-palette="charcoal"><input type="radio" name="palette" value="charcoal"><span class="preview"></span>Charcoal</label>
-      <label class="palette-card" data-palette="aurora"><input type="radio" name="palette" value="aurora"><span class="preview"></span>Aurora</label>
-      <label class="palette-card" data-palette="plum"><input type="radio" name="palette" value="plum"><span class="preview"></span>Plum</label>
-      <label class="palette-card" data-palette="mocha"><input type="radio" name="palette" value="mocha"><span class="preview"></span>Mocha</label>
-      <label class="palette-card" data-palette="contrast"><input type="radio" name="palette" value="contrast"><span class="preview"></span>High contrast</label>
-    </div>
-  </fieldset>
-  <fieldset>
-    <legend>Text size</legend>
-    <div class="segmented">
-      <label><input type="radio" name="scale" value="0.9">S</label>
-      <label><input type="radio" name="scale" value="1" checked>M</label>
-      <label><input type="radio" name="scale" value="1.12">L</label>
-      <label><input type="radio" name="scale" value="1.25">XL</label>
-    </div>
-  </fieldset>
-  <fieldset>
-    <legend>Density</legend>
-    <div class="segmented">
-      <label><input type="radio" name="density" value="compact">Compact</label>
-      <label><input type="radio" name="density" value="cozy" checked>Cozy</label>
-    </div>
-  </fieldset>
-  <fieldset>
-    <legend>Corners</legend>
-    <div class="segmented">
-      <label><input type="radio" name="corners" value="square">Square</label>
-      <label><input type="radio" name="corners" value="rounded" checked>Rounded</label>
-    </div>
-  </fieldset>
-  <fieldset>
-    <legend>Font</legend>
-    <div class="fonts">
-      <label class="font-card" data-font="sans"><input type="radio" name="font" value="sans" checked><span aria-hidden="true">Aa</span>Sans</label>
-      <label class="font-card" data-font="modern"><input type="radio" name="font" value="modern"><span aria-hidden="true">Aa</span>Modern</label>
-      <label class="font-card" data-font="condensed"><input type="radio" name="font" value="condensed"><span aria-hidden="true">Aa</span>Condensed</label>
-      <label class="font-card" data-font="serif"><input type="radio" name="font" value="serif"><span aria-hidden="true">Aa</span>Serif</label>
-      <label class="font-card" data-font="classic"><input type="radio" name="font" value="classic"><span aria-hidden="true">Aa</span>Classic</label>
-      <label class="font-card" data-font="typewriter"><input type="radio" name="font" value="typewriter"><span aria-hidden="true">Aa</span>Typewriter</label>
-      <label class="font-card" data-font="mono"><input type="radio" name="font" value="mono"><span aria-hidden="true">Aa</span>Mono</label>
-      <label class="font-card" data-font="hand"><input type="radio" name="font" value="hand"><span aria-hidden="true">Aa</span>Handwritten</label>
-    </div>
-  </fieldset>
-  <button class="button button-ghost" type="reset">Reset to defaults</button>
+  <div class="controls-col">
+    <fieldset>
+      <legend>Palette</legend>
+      <div class="palettes">
+        <label class="palette-card" data-palette="paper"><input type="radio" name="palette" value="paper" checked><span class="preview"></span>Paper</label>
+        <label class="palette-card" data-palette="ocean"><input type="radio" name="palette" value="ocean"><span class="preview"></span>Ocean</label>
+        <label class="palette-card" data-palette="forest"><input type="radio" name="palette" value="forest"><span class="preview"></span>Forest</label>
+        <label class="palette-card" data-palette="lavender"><input type="radio" name="palette" value="lavender"><span class="preview"></span>Lavender</label>
+        <label class="palette-card" data-palette="sakura"><input type="radio" name="palette" value="sakura"><span class="preview"></span>Sakura</label>
+        <label class="palette-card" data-palette="sand"><input type="radio" name="palette" value="sand"><span class="preview"></span>Sand</label>
+        <label class="palette-card" data-palette="midnight"><input type="radio" name="palette" value="midnight"><span class="preview"></span>Midnight</label>
+        <label class="palette-card" data-palette="charcoal"><input type="radio" name="palette" value="charcoal"><span class="preview"></span>Charcoal</label>
+        <label class="palette-card" data-palette="aurora"><input type="radio" name="palette" value="aurora"><span class="preview"></span>Aurora</label>
+        <label class="palette-card" data-palette="plum"><input type="radio" name="palette" value="plum"><span class="preview"></span>Plum</label>
+        <label class="palette-card" data-palette="mocha"><input type="radio" name="palette" value="mocha"><span class="preview"></span>Mocha</label>
+        <label class="palette-card" data-palette="contrast"><input type="radio" name="palette" value="contrast"><span class="preview"></span>High contrast</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Font</legend>
+      <div class="fonts">
+        <label class="font-card" data-font="sans"><input type="radio" name="font" value="sans" checked><span aria-hidden="true">Aa</span>Sans</label>
+        <label class="font-card" data-font="modern"><input type="radio" name="font" value="modern"><span aria-hidden="true">Aa</span>Modern</label>
+        <label class="font-card" data-font="condensed"><input type="radio" name="font" value="condensed"><span aria-hidden="true">Aa</span>Condensed</label>
+        <label class="font-card" data-font="serif"><input type="radio" name="font" value="serif"><span aria-hidden="true">Aa</span>Serif</label>
+        <label class="font-card" data-font="classic"><input type="radio" name="font" value="classic"><span aria-hidden="true">Aa</span>Classic</label>
+        <label class="font-card" data-font="typewriter"><input type="radio" name="font" value="typewriter"><span aria-hidden="true">Aa</span>Typewriter</label>
+        <label class="font-card" data-font="mono"><input type="radio" name="font" value="mono"><span aria-hidden="true">Aa</span>Mono</label>
+        <label class="font-card" data-font="hand"><input type="radio" name="font" value="hand"><span aria-hidden="true">Aa</span>Handwritten</label>
+      </div>
+    </fieldset>
+  </div>
+  <div class="controls-col">
+    <fieldset>
+      <legend>Text size</legend>
+      <div class="segmented">
+        <label><input type="radio" name="scale" value="0.9">S</label>
+        <label><input type="radio" name="scale" value="1" checked>M</label>
+        <label><input type="radio" name="scale" value="1.12">L</label>
+        <label><input type="radio" name="scale" value="1.25">XL</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Density</legend>
+      <div class="segmented">
+        <label><input type="radio" name="density" value="compact">Compact</label>
+        <label><input type="radio" name="density" value="cozy" checked>Cozy</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Corners</legend>
+      <div class="segmented">
+        <label><input type="radio" name="corners" value="square">Square</label>
+        <label><input type="radio" name="corners" value="rounded" checked>Rounded</label>
+      </div>
+    </fieldset>
+    <button class="button button-ghost" type="reset">Reset to defaults</button>
+  </div>
 </form>
 
 <main class="layout">

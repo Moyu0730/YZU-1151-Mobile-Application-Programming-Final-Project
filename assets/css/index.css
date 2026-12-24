@@ -57,7 +57,11 @@
   --bad-soft: color-mix(in srgb, var(--bad) 12%, var(--surface));
 }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: var(--ui-font); color: var(--ink); background: var(--paper); line-height: 1.6; zoom: var(--scale); }
+/* Every font gets the same letter height, so a font change keeps the layout. */
+body { margin: 0; font-family: var(--ui-font); color: var(--ink); background: var(--paper); line-height: 1.6;
+       font-size-adjust: ex-height 0.53; }
+/* Text size scales the page but not the Control Panel, so the panel always fits the screen. */
+body > :not(.controls) { zoom: var(--scale); }
 button, input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -77,18 +81,21 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* Only while open: a display rule would override the browser hiding a closed popover. */
 .controls:popover-open { display: grid; }
 /* The browser centers a popover in the viewport. */
-.controls { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 28px; gap: 20px;
+.controls { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 28px; gap: 28px;
+            grid-template-columns: 1fr 1fr; font-family: var(--sans); font-size: 16px;
             background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius);
             box-shadow: 0 12px 32px rgba(0, 0, 0, .14); }
 .controls::backdrop { background: rgba(29, 34, 48, .35); }
 .controls .close { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 20px; line-height: 1;
                    color: var(--muted); cursor: pointer; padding: 4px; }
 .controls .close:hover { color: var(--ink); }
+.controls-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.controls-col > [type="reset"] { margin-top: auto; }
 .controls fieldset { border: 0; margin: 0; padding: 0; }
 .controls legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
 .segmented { display: flex; background: var(--chip); border-radius: var(--radius-sm); padding: 3px; }
 .segmented label { flex: 1; margin: 0; text-align: center; font-size: 14px; padding: 7px 0; border-radius: 6px; cursor: pointer; }
-.segmented label:has(:checked) { background: var(--surface); box-shadow: var(--shadow), 0 0 0 1px var(--line); font-weight: 600; }
+.segmented label:has(:checked) { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .controls input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
 .palettes, .fonts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .palette-card, .font-card { margin: 0; border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; font-weight: 600; }
@@ -173,7 +180,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 
 .sheet-wrap { background: var(--desk); border-radius: var(--radius); padding: 28px; overflow: auto; }
 /* The page stays white paper in every theme. */
-.sheet { --surface: #ffffff; --ink: #1d2230; --muted: #5d6475; --ok: #2f7a4f; --warn: #9a6700; --run: #2a5db0;
+.sheet { font-size-adjust: none; --surface: #ffffff; --ink: #1d2230; --muted: #5d6475; --ok: #2f7a4f; --warn: #9a6700; --run: #2a5db0;
          color: var(--ink); background: var(--surface); max-width: 794px; min-height: 1123px; margin: 0 auto; padding: 56px 72px 72px;
          box-shadow: 0 2px 12px rgba(0,0,0,.12); font-family: var(--serif); font-size: 15px; line-height: 1.9; position: relative; }
 .page-header { position: absolute; top: 18px; left: 72px; right: 72px; text-align: center; font-family: var(--sans);
@@ -223,6 +230,7 @@ dialog::backdrop { background: rgba(29, 34, 48, .45); }
 footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 28px; }
 
 @media (max-width: 960px) {
+  .controls { grid-template-columns: 1fr; }
   .layout { grid-template-columns: 1fr; padding: 16px; }
   .topbar { padding: 10px 16px; }
   .sheet { padding: 48px 24px; min-height: 0; }
