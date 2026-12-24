@@ -15,6 +15,7 @@ REVIEWERS: list[Agent[Any]] = [
             "missing structure, and fiction that is presented too casually. "
             "Respond with concise reviewer comments."
         ),
+        default_options={"store": False},
     ),
     Agent(
         client,
@@ -23,6 +24,7 @@ REVIEWERS: list[Agent[Any]] = [
             "Review numerical and statistical claims for internal consistency. "
             "Check that p < 0.05 is reported where relevant and identify contradictions."
         ),
+        default_options={"store": False},
     ),
     Agent(
         client,
@@ -31,5 +33,6 @@ REVIEWERS: list[Agent[Any]] = [
             "Review the paper for academic tone, clarity, and appropriate formatting. "
             "Flag awkward wording and sections that do not match their intended purpose."
         ),
+        default_options={"store": False},
     ),
 ]

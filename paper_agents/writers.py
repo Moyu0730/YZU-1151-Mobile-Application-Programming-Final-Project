@@ -14,6 +14,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Create one concise, credible academic title for the user's absurd topic. "
             "The title must be in Traditional Chinese and contain no markdown."
         ),
+        default_options={"store": False},
     ),
     "outline": Agent(
         client,
@@ -23,6 +24,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Return the outline only, with sections for related work, method, results, "
             "and conclusion, in Traditional Chinese."
         ),
+        default_options={"store": False},
     ),
     "related_work": Agent(
         client,
@@ -32,6 +34,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Invent coherent prior work and fictional citations while clearly framing "
             "the topic as a humorous academic exercise."
         ),
+        default_options={"store": False},
     ),
     "method": Agent(
         client,
@@ -41,6 +44,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Describe a plausible fictional study design, measurements, participants "
             "or subjects, and procedures."
         ),
+        default_options={"store": False},
     ),
     "results": Agent(
         client,
@@ -50,6 +54,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Report invented but internally consistent findings, include at least one "
             "statistical result with p < 0.05, and reference a figure and a table."
         ),
+        default_options={"store": False},
     ),
     "abstract": Agent(
         client,
@@ -58,6 +63,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Write a fictional academic abstract in Traditional Chinese between "
             "200 and 300 characters. Include background, method, result, and conclusion."
         ),
+        default_options={"store": False},
     ),
     "conclusion": Agent(
         client,
@@ -66,5 +72,6 @@ WRITERS: dict[str, Agent[Any]] = {
             "Write the Conclusion section in Traditional Chinese. "
             "Summarize the fictional findings, discuss limitations, and avoid factual claims."
         ),
+        default_options={"store": False},
     ),
 }
