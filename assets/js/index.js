@@ -309,3 +309,38 @@ for (const format of ["word", "pdf"]) {
     location.href = `${API}/${encodeURIComponent(currentId)}/download?format=${ext}`;
   });
 }
+
+$("#figure").addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  $("#figure-name").textContent = file ? `Figure: ${file.name}` : "+ Add a figure (optional)";
+});
+
+// ---------- Control Panel ----------
+// Theme, accent and text size, saved in this browser only.
+const SETTINGS_KEY = "bs-settings";
+const controls = $("#controls");
+
+function applySettings({ theme, accent, scale }) {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.style.setProperty("--accent", accent);
+  root.style.setProperty("--scale", scale);
+}
+
+const settings = {
+  theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  accent: "#a8322d",
+  scale: "1",
+  ...JSON.parse(localStorage.getItem(SETTINGS_KEY)),
+};
+for (const [name, value] of Object.entries(settings)) {
+  const input = controls.querySelector(`input[name="${name}"][value="${value}"]`);
+  if (input) input.checked = true;
+}
+applySettings(settings);
+
+controls.addEventListener("change", () => {
+  const chosen = Object.fromEntries(new FormData(controls));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(chosen));
+  applySettings(chosen);
+});
