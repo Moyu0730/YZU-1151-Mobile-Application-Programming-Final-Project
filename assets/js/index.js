@@ -312,35 +312,41 @@ for (const format of ["word", "pdf"]) {
 
 $("#figure").addEventListener("change", (event) => {
   const file = event.target.files[0];
-  $("#figure-name").textContent = file ? `Figure: ${file.name}` : "+ Add a figure (optional)";
+  $("#figure-name").textContent = file ? `Figure: ${file.name}` : "Add a figure (optional)";
 });
 
 // ---------- Control Panel ----------
-// Theme, accent and text size, saved in this browser only.
+// Look settings, saved in this browser only. Defaults are the options checked in index.html.
 const SETTINGS_KEY = "bs-settings";
 const controls = $("#controls");
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+const DEFAULTS = Object.fromEntries(new FormData(controls));
+let settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) };
 
-function applySettings({ theme, accent, scale }) {
+function applySettings() {
   const root = document.documentElement;
-  root.dataset.theme = theme;
+  const { theme, accent, scale, density, corners, font } = settings;
+  root.dataset.theme = theme === "system" ? (darkQuery.matches ? "dark" : "light") : theme;
+  Object.assign(root.dataset, { density, corners, font });
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--scale", scale);
 }
 
-const settings = {
-  theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-  accent: "#a8322d",
-  scale: "1",
-  ...JSON.parse(localStorage.getItem(SETTINGS_KEY)),
-};
 for (const [name, value] of Object.entries(settings)) {
   const input = controls.querySelector(`input[name="${name}"][value="${value}"]`);
   if (input) input.checked = true;
 }
-applySettings(settings);
+applySettings();
+darkQuery.addEventListener("change", applySettings);
 
 controls.addEventListener("change", () => {
-  const chosen = Object.fromEntries(new FormData(controls));
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(chosen));
-  applySettings(chosen);
+  settings = Object.fromEntries(new FormData(controls));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  applySettings();
+});
+// The form puts the checked defaults back by itself.
+controls.addEventListener("reset", () => {
+  settings = { ...DEFAULTS };
+  localStorage.removeItem(SETTINGS_KEY);
+  applySettings();
 });
