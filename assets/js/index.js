@@ -325,8 +325,8 @@ let settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) =
 
 function applySettings() {
   const root = document.documentElement;
-  const { palette, scale, density, corners, font } = settings;
-  Object.assign(root.dataset, { palette, density, corners, font });
+  const { scale, ...options } = settings;  // every other option is a data-* attribute the CSS reads
+  Object.assign(root.dataset, options);
   root.style.setProperty("--scale", scale);
 }
 
