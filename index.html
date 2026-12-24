@@ -7,6 +7,7 @@
 <meta name="description" content="Type an absurd topic and get a fully formatted, entirely fictional research paper.">
 <!-- Web UI served by the local backend at "/". It talks to the backend through the API in
      README "Web UI and API Contract"; opened without the backend it only shows an error. -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='4' y='4' width='56' height='56' rx='12' fill='%23a8322d' transform='rotate(-4 32 32)'/><text x='32' y='44' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='30' fill='white'>BS</text></svg>">
 <link rel="stylesheet" href="assets/css/index.css">
 </head>
 <body>
@@ -16,13 +17,13 @@
     <div class="seal" aria-hidden="true">BS</div>
     <h1>BS Paper Generator</h1>
   </div>
-  <button class="button button-ghost" type="button" popovertarget="controls">
+  <button class="button button-ghost icon-button" type="button" popovertarget="controls" aria-label="Control Panel" title="Control Panel">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 6h11v2H3zm14 0h4v2h-4zm-3-2h2v6h-2zM3 16h4v2H3zm8 0h10v2H11zm-3-2h2v6H8z"/></svg>
-    Control Panel
   </button>
 </header>
 
 <form id="controls" class="controls" popover aria-label="Control Panel">
+  <button class="close" type="button" popovertarget="controls" popovertargetaction="hide" aria-label="Close">&times;</button>
   <fieldset>
     <legend>Theme</legend>
     <div class="segmented">
