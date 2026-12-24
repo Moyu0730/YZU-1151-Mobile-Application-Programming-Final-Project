@@ -319,25 +319,23 @@ $("#figure").addEventListener("change", (event) => {
 // Look settings, saved in this browser only. Defaults are the options checked in index.html.
 const SETTINGS_KEY = "bs-settings";
 const controls = $("#controls");
-const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 const DEFAULTS = Object.fromEntries(new FormData(controls));
-let settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) };
+const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) ?? {};
+let settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, saved[name] ?? value]));
 
 function applySettings() {
   const root = document.documentElement;
-  const { theme, accent, scale, density, corners, font } = settings;
-  root.dataset.theme = theme === "system" ? (darkQuery.matches ? "dark" : "light") : theme;
-  Object.assign(root.dataset, { density, corners, font });
-  root.style.setProperty("--accent", accent);
+  const { palette, scale, density, corners, font } = settings;
+  Object.assign(root.dataset, { palette, density, corners, font });
   root.style.setProperty("--scale", scale);
 }
 
 for (const [name, value] of Object.entries(settings)) {
   const input = controls.querySelector(`input[name="${name}"][value="${value}"]`);
   if (input) input.checked = true;
+  else settings[name] = DEFAULTS[name];  // a saved value this page no longer offers
 }
 applySettings();
-darkQuery.addEventListener("change", applySettings);
 
 controls.addEventListener("change", () => {
   settings = Object.fromEntries(new FormData(controls));

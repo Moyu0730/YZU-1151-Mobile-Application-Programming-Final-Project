@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="paper">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -28,32 +28,20 @@
 <form id="controls" class="controls" popover aria-label="Control Panel">
   <button class="close" type="button" popovertarget="controls" popovertargetaction="hide" aria-label="Close">&times;</button>
   <fieldset>
-    <legend>Theme</legend>
-    <div class="segmented">
-      <label><input type="radio" name="theme" value="light" checked>Light</label>
-      <label><input type="radio" name="theme" value="dark">Dark</label>
-      <label><input type="radio" name="theme" value="system">System</label>
-    </div>
-  </fieldset>
-  <fieldset>
-    <legend>Accent</legend>
-    <div class="swatches">
-      <label title="Crimson" style="--swatch: #a8322d"><input type="radio" name="accent" value="#a8322d" aria-label="Crimson" checked></label>
-      <label title="Red" style="--swatch: #dc2626"><input type="radio" name="accent" value="#dc2626" aria-label="Red"></label>
-      <label title="Orange" style="--swatch: #ea580c"><input type="radio" name="accent" value="#ea580c" aria-label="Orange"></label>
-      <label title="Amber" style="--swatch: #b45309"><input type="radio" name="accent" value="#b45309" aria-label="Amber"></label>
-      <label title="Olive" style="--swatch: #4d7c0f"><input type="radio" name="accent" value="#4d7c0f" aria-label="Olive"></label>
-      <label title="Green" style="--swatch: #16a34a"><input type="radio" name="accent" value="#16a34a" aria-label="Green"></label>
-      <label title="Teal" style="--swatch: #0f766e"><input type="radio" name="accent" value="#0f766e" aria-label="Teal"></label>
-      <label title="Cyan" style="--swatch: #0891b2"><input type="radio" name="accent" value="#0891b2" aria-label="Cyan"></label>
-      <label title="Blue" style="--swatch: #2563eb"><input type="radio" name="accent" value="#2563eb" aria-label="Blue"></label>
-      <label title="Indigo" style="--swatch: #4f46e5"><input type="radio" name="accent" value="#4f46e5" aria-label="Indigo"></label>
-      <label title="Violet" style="--swatch: #7c3aed"><input type="radio" name="accent" value="#7c3aed" aria-label="Violet"></label>
-      <label title="Purple" style="--swatch: #9333ea"><input type="radio" name="accent" value="#9333ea" aria-label="Purple"></label>
-      <label title="Pink" style="--swatch: #db2777"><input type="radio" name="accent" value="#db2777" aria-label="Pink"></label>
-      <label title="Rose" style="--swatch: #e11d48"><input type="radio" name="accent" value="#e11d48" aria-label="Rose"></label>
-      <label title="Brown" style="--swatch: #8b5e3c"><input type="radio" name="accent" value="#8b5e3c" aria-label="Brown"></label>
-      <label title="Graphite" style="--swatch: #374151"><input type="radio" name="accent" value="#374151" aria-label="Graphite"></label>
+    <legend>Palette</legend>
+    <div class="palettes">
+      <label class="palette-card" data-palette="paper"><input type="radio" name="palette" value="paper" checked><span class="preview"></span>Paper</label>
+      <label class="palette-card" data-palette="ocean"><input type="radio" name="palette" value="ocean"><span class="preview"></span>Ocean</label>
+      <label class="palette-card" data-palette="forest"><input type="radio" name="palette" value="forest"><span class="preview"></span>Forest</label>
+      <label class="palette-card" data-palette="lavender"><input type="radio" name="palette" value="lavender"><span class="preview"></span>Lavender</label>
+      <label class="palette-card" data-palette="sakura"><input type="radio" name="palette" value="sakura"><span class="preview"></span>Sakura</label>
+      <label class="palette-card" data-palette="sand"><input type="radio" name="palette" value="sand"><span class="preview"></span>Sand</label>
+      <label class="palette-card" data-palette="midnight"><input type="radio" name="palette" value="midnight"><span class="preview"></span>Midnight</label>
+      <label class="palette-card" data-palette="charcoal"><input type="radio" name="palette" value="charcoal"><span class="preview"></span>Charcoal</label>
+      <label class="palette-card" data-palette="aurora"><input type="radio" name="palette" value="aurora"><span class="preview"></span>Aurora</label>
+      <label class="palette-card" data-palette="plum"><input type="radio" name="palette" value="plum"><span class="preview"></span>Plum</label>
+      <label class="palette-card" data-palette="mocha"><input type="radio" name="palette" value="mocha"><span class="preview"></span>Mocha</label>
+      <label class="palette-card" data-palette="contrast"><input type="radio" name="palette" value="contrast"><span class="preview"></span>High contrast</label>
     </div>
   </fieldset>
   <fieldset>
@@ -81,9 +69,15 @@
   </fieldset>
   <fieldset>
     <legend>Font</legend>
-    <div class="segmented">
-      <label><input type="radio" name="font" value="sans" checked>Sans</label>
-      <label><input type="radio" name="font" value="serif">Serif</label>
+    <div class="fonts">
+      <label class="font-card" data-font="sans"><input type="radio" name="font" value="sans" checked><span aria-hidden="true">Aa</span>Sans</label>
+      <label class="font-card" data-font="modern"><input type="radio" name="font" value="modern"><span aria-hidden="true">Aa</span>Modern</label>
+      <label class="font-card" data-font="condensed"><input type="radio" name="font" value="condensed"><span aria-hidden="true">Aa</span>Condensed</label>
+      <label class="font-card" data-font="serif"><input type="radio" name="font" value="serif"><span aria-hidden="true">Aa</span>Serif</label>
+      <label class="font-card" data-font="classic"><input type="radio" name="font" value="classic"><span aria-hidden="true">Aa</span>Classic</label>
+      <label class="font-card" data-font="typewriter"><input type="radio" name="font" value="typewriter"><span aria-hidden="true">Aa</span>Typewriter</label>
+      <label class="font-card" data-font="mono"><input type="radio" name="font" value="mono"><span aria-hidden="true">Aa</span>Mono</label>
+      <label class="font-card" data-font="hand"><input type="radio" name="font" value="hand"><span aria-hidden="true">Aa</span>Handwritten</label>
     </div>
   </fieldset>
   <button class="button button-ghost" type="reset">Reset to defaults</button>
