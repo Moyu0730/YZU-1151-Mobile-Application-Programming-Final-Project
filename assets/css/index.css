@@ -60,7 +60,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .seal { width: 34px; height: 34px; border-radius: 8px; background: var(--accent); color: var(--accent-ink);
         display: grid; place-items: center; font-family: var(--serif); font-weight: 700; font-size: 17px; transform: rotate(-4deg); }
 .brand h1 { font-size: 17px; margin: 0; }
-.icon-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+/* .topbar raises it over the later .button padding. */
+.topbar .icon-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+.icon-button svg { display: block; }
 
 /* Control Panel */
 /* Only while open: a display rule would override the browser hiding a closed popover. */
