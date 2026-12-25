@@ -8,7 +8,7 @@ import pytest
 from agent_framework import Agent, FunctionalWorkflow, FunctionTool, MCPStdioTool, MCPStreamableHTTPTool, Workflow
 
 from core.main_agent import is_merged
-from core.paper import SECTIONS
+from core.paper import SECTIONS, Paper
 
 
 def merged(module: str) -> ModuleType:
@@ -26,12 +26,22 @@ def test_tools() -> None:
 def test_checker() -> None:
     check_paper = merged("tools.checker").check_paper
     assert list(inspect.signature(check_paper).parameters) == ["paper"]
+    errors = check_paper(Paper(topic="x"))
+    assert isinstance(errors, list)
+    assert errors, "a paper with no sections must fail the README Paper Format checks"
 
 
 def test_exporter() -> None:
     export_paper = merged("tools.exporter").export_paper
     parameters = inspect.signature(export_paper).parameters
     assert list(parameters) == ["paper", "out_dir"]
+    assert parameters["out_dir"].default == "output"
+
+
+def test_chart() -> None:
+    draw_chart = merged("tools.chart").draw_chart
+    parameters = inspect.signature(draw_chart).parameters
+    assert list(parameters) == ["table", "out_dir"]
     assert parameters["out_dir"].default == "output"
 
 
@@ -53,9 +63,13 @@ def test_reviewers() -> None:
     assert all(isinstance(reviewer, Agent) for reviewer in reviewers)
 
 
+def test_metadata_writer() -> None:
+    assert isinstance(merged("paper_agents").METADATA_WRITER, Agent), "README Paper Metadata"
+
+
 def test_agents_keep_history_local() -> None:
     module = merged("paper_agents")
-    for agent in [*module.WRITERS.values(), *module.REVIEWERS]:
+    for agent in [*module.WRITERS.values(), *module.REVIEWERS, module.METADATA_WRITER]:
         assert agent.default_options.get("store") is False, f"{agent.name}: README Development Rule 11"
 
 
