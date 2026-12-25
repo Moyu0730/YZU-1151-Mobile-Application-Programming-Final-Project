@@ -8,15 +8,16 @@
 
 * Affected Files
     1. Modified
-        * `README.md` : Added this entry; Generation Flow, Team Roles (D), Paper Format, Module Interfaces and the SSE `agent` names now include the metadata step
+        * `README.md` : Added this entry; Generation Flow, Team Roles (B, D), Paper Format, Module Interfaces and the SSE `agent` names now include the metadata step and the chart
         * `index.html` : The writing stage shows a Metadata agent (14 agents in all)
-        * `tests/test_interfaces.py` : `test_metadata_writer`; `METADATA_WRITER` must also keep its history local
+        * `tests/test_interfaces.py` : `test_metadata_writer` and `test_chart`; `METADATA_WRITER` must also keep its history local
 * Features
-    1. **The gap** : `check_paper` requires keywords, a table, references and captions, but the section agents return text only and no step filled `authors`, `keywords`, `references`, `tables` or figure captions, so every real run would be blocked at export
+    1. **The gap** : `check_paper` requires keywords, a figure, a table, references and captions, but the section agents return text only and no step filled `authors`, `keywords`, `references`, `tables` or `figures`, so every real run would be blocked at export
     2. **Metadata step** (E, the first step of `writing_flow`, one `@step`; reports `{"agent": "metadata"}` running and done, then sends `paper`)
         1. Table : `tools.fake_data.generate_fake_data.func(topic=paper.topic)`; its `caption`, `headers` and `rows` become `paper.tables = [Table(...)]`, and its `statistics` line is kept for the Results writer
-        2. Metadata : `METADATA_WRITER.run(prompt)` with the paper as JSON (title, outline, table, and the path of every uploaded figure); `json.loads` the reply and build the fields with `Paper.from_dict({**paper.to_dict(), "authors": ..., "keywords": ..., "references": ...})`; the captions fill `paper.figures[i].caption` in order. A reply that is not valid JSON raises, so the run fails with the reason
-        3. Writers : every later writer gets the filled paper. The Results prompt adds "Report exactly these statistics: <statistics>" and refers to Table 1 and each Figure n; Related Work cites every reference at least once; any section may cite more, always in APA form `(Surname, Year)`, `(Surname & Surname, Year)` or `(Surname et al., Year)`
+        2. Chart : `tools.chart.draw_chart(paper.tables[0])` becomes Figure 1: `paper.figures = [chart, *paper.figures]`, so an uploaded figure is Figure 2
+        3. Metadata : `METADATA_WRITER.run(prompt)` with the paper as JSON (title, outline, table, and the path of every uploaded figure); `json.loads` the reply and build the fields with `Paper.from_dict({**paper.to_dict(), "authors": ..., "keywords": ..., "references": ...})`; the captions fill the uploaded figures' `caption` in order. A reply that is not valid JSON raises, so the run fails with the reason
+        4. Writers : every later writer gets the filled paper. The Results prompt adds "Report exactly these statistics: <statistics>" and refers to Table 1, Figure 1 and any uploaded figure; Related Work cites every reference at least once; any section may cite more, always in APA form `(Surname, Year)`, `(Surname & Surname, Year)` or `(Surname et al., Year)`
     3. **`METADATA_WRITER` reply** (D, in `paper_agents/writers.py`; tools: `read_image` from B and the fake journal MCP server from C; `default_options={"store": False}`). One JSON object, no code fences:
         ```json
         {
@@ -33,11 +34,18 @@
         | `keywords` | `KEYWORD_COUNT` (3-5), lowercase except proper nouns |
         | `references` | `MIN_REFERENCES` (3) to 6 fictional articles: authors as `Surname, F.`, title in sentence case, journal from `list_fake_journals` or invented in Title Case, pages `first-last` |
         | `figure_captions` | one per uploaded figure, in order, in Title Case, written after looking at it with `read_image`; `[]` when there is none |
-    4. **Figures are optional** : a figure comes only from the upload, so the Paper Format now asks for at least 1 table and a caption on every figure, instead of at least 1 figure. B: drop the "At least 1 figure is required" error in `check_paper`
+    4. **`draw_chart`** (B, `tools/chart.py`, Pillow; a plain function, not in `TOOLS`)
+        | Item | Rule |
+        |---|---|
+        | Input | a `Table` from `generate_fake_data`: rows `[group, n, mean, sd]` |
+        | Chart | a bar per group showing the mean, an error bar of one SD, the y axis from 0 with tick labels, group names under the bars, the mean header (`Mean`) as the y axis label; black lines and gray bars on white, no title inside the image (APA puts it above) |
+        | Font | Times New Roman when the system has it, otherwise Pillow's default font at the same size |
+        | File | a PNG of about 1200 x 800 px in `out_dir`, named so two papers never collide |
+        | Return | `Figure(caption, path)`: a Title Case caption such as `Mean Scores of the Control and Treatment Groups`, and the path relative to the repo root (`output/...`) like an uploaded figure, so the page shows it from `/output/` and the exporter embeds it |
     5. **Who does what**
         | Role | Change |
         |---|---|
-        | B (tim) | `check_paper`: no error when there is no figure |
+        | B (tim) | `tools/chart.py` with `draw_chart` and its test |
         | D (mike) | `METADATA_WRITER` and its reply format above |
         | E (01x) | the metadata step and the Results and Related Work prompt lines above |
 * Project Progress Structure
@@ -2499,7 +2507,7 @@
         ```
         web page (index.html) -> app_web.py -> workflows/paper_pipeline.py
           1. outline_flow   title + outline -> advisor (human) review
-          2. writing_flow   metadata (table, authors, keywords, references, figure captions)
+          2. writing_flow   metadata (table, chart, authors, keywords, references, figure captions)
                             -> introduction / related work / method / results in parallel -> abstract -> conclusion
           3. review_flow    strict / savage / off-topic reviewers in parallel -> advisor review;
                             the advisor may send a section back, at most MAX_RETRY = 2 times per section
@@ -2510,7 +2518,7 @@
         | Role | Member | Branch | Owns |
         |---|---|---|---|
         | A (lead) | moyu | `moyu` | `core/client.py`, `core/paper.py`, `core/session.py`, `core/main_agent.py`, `core/progress.py`, `app.py`, `app_devui.py`, `app_web.py` (web backend), `requirements.txt`, repo config, `index.html`, `assets/`, integration, anything not owned by another role |
-        | B | tim | `tim` | `tools/__init__.py` (`TOOLS`), `image_input.py`, `fake_data.py` (p < 0.05), `citation.py` (APA), `checker.py`, `exporter.py`, `templates/paper_template.docx` |
+        | B | tim | `tim` | `tools/__init__.py` (`TOOLS`), `image_input.py`, `fake_data.py` (p < 0.05), `citation.py` (APA), `chart.py` (Figure 1), `checker.py`, `exporter.py`, `templates/paper_template.docx` |
         | C | anna | `anna` | `mcp_servers/buzzword_server.py` (HTTP, port 8000), `mcp_servers/fake_journal_server.py` (stdio), `mcp_tools.py` (`MCP_TOOLS`) |
         | D | mike | `mike` | `paper_agents/__init__.py` (`WRITERS`, `METADATA_WRITER`, `REVIEWERS`, `AGENT_TOOLS`), `paper_agents/writers.py` (8 section agents and the metadata writer), `paper_agents/reviewers.py` (3 reviewers), `skills/paper-format/`, `skills/academic-tone/`, `skills/bs-detector/` |
         | E | 01x | `01x` | `workflows/__init__.py` (`WORKFLOWS`), `outline_flow.py`, `writing_flow.py`, `review_flow.py`, `paper_pipeline.py` |
@@ -2558,7 +2566,7 @@
             | new page | References | `HEADINGS["references"]` bold centered; entries double spaced, hanging indent 0.5 inch, sorted by the first author's surname |
         3. Content rules (`tools/checker.py` returns one error for each rule broken; export is blocked until there are none)
             * Title, abstract and every section in `BODY_SECTIONS` are non-empty; the title is in title case
-            * Abstract `ABSTRACT_WORDS` (150-250) words; `KEYWORD_COUNT` (3-5) keywords, lowercase except proper nouns; at least 1 table; every table and figure has a caption (figures come only from the upload, so a paper may have none); at least `MIN_REFERENCES` (3) references
+            * Abstract `ABSTRACT_WORDS` (150-250) words; `KEYWORD_COUNT` (3-5) keywords, lowercase except proper nouns; at least 1 figure and 1 table, each with a caption (Figure 1 is the chart drawn from Table 1; an uploaded figure follows it); at least `MIN_REFERENCES` (3) references
             * Total `TOTAL_WORDS` (1500-3000) words, counting the abstract and the body sections
             * Statistics: symbols in italics (*p*, *t*, *F*, *M*, *SD*, *n*), no leading zero for values that cannot exceed 1 (`p < .05`, `p = .003`), exact p values to two or three decimals
             * In-text citations: (Surname, Year), (Surname & Surname, Year), or (Surname et al., Year) for three or more authors; every citation has a reference entry and every entry is cited
@@ -2575,7 +2583,8 @@
         | `METADATA_WRITER` | `paper_agents/__init__.py` | `Agent[Any]`; replies with the JSON object in "Specify the Paper Metadata" |
         | `AGENT_TOOLS` | `paper_agents/__init__.py` | `list[FunctionTool]` (`agent.as_tool(...)`) |
         | `WORKFLOWS` | `workflows/__init__.py` | `list[Workflow \| FunctionalWorkflow]` (already `.build()`); must include the `@workflow(name="paper_pipeline")` described in "Add the Web Backend" |
-        * Section agents return section text (`str`) only; workflows write it into the Paper: `setattr(paper, name, text)`. The structured fields (`authors`, `keywords`, `references`, `tables`, figure captions) come from the metadata step in "Specify the Paper Metadata"
+        * Section agents return section text (`str`) only; workflows write it into the Paper: `setattr(paper, name, text)`. The structured fields (`authors`, `keywords`, `references`, `tables`, `figures`) come from the metadata step in "Specify the Paper Metadata"
+        * `tools/chart.py` : `draw_chart(table: Table, out_dir: str = "output") -> Figure` draws the chart of a fake data table as a PNG and returns it with its caption
         * `tools/checker.py` : `check_paper(paper: Paper) -> list[str]` returns a list of errors; empty means it passed
         * `tools/exporter.py` : `export_paper(paper: Paper, out_dir: str = "output") -> tuple[str, str]` returns (docx path, pdf path); it calls `check_paper` first and raises instead of exporting when there are errors
     7. **Quality Gates** : the same checks run on every commit (pre-commit) and on every PR (CI)

@@ -38,6 +38,13 @@ def test_exporter() -> None:
     assert parameters["out_dir"].default == "output"
 
 
+def test_chart() -> None:
+    draw_chart = merged("tools.chart").draw_chart
+    parameters = inspect.signature(draw_chart).parameters
+    assert list(parameters) == ["table", "out_dir"]
+    assert parameters["out_dir"].default == "output"
+
+
 def test_mcp_tools() -> None:
     mcp_tools = merged("mcp_tools").MCP_TOOLS
     assert isinstance(mcp_tools, list)
