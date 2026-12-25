@@ -38,6 +38,13 @@ def test_exporter() -> None:
     assert parameters["out_dir"].default == "output"
 
 
+def test_chart() -> None:
+    draw_chart = merged("tools.chart").draw_chart
+    parameters = inspect.signature(draw_chart).parameters
+    assert list(parameters) == ["table", "out_dir"]
+    assert parameters["out_dir"].default == "output"
+
+
 def test_mcp_tools() -> None:
     mcp_tools = merged("mcp_tools").MCP_TOOLS
     assert isinstance(mcp_tools, list)
@@ -56,9 +63,13 @@ def test_reviewers() -> None:
     assert all(isinstance(reviewer, Agent) for reviewer in reviewers)
 
 
+def test_metadata_writer() -> None:
+    assert isinstance(merged("paper_agents").METADATA_WRITER, Agent), "README Paper Metadata"
+
+
 def test_agents_keep_history_local() -> None:
     module = merged("paper_agents")
-    for agent in [*module.WRITERS.values(), *module.REVIEWERS]:
+    for agent in [*module.WRITERS.values(), *module.REVIEWERS, module.METADATA_WRITER]:
         assert agent.default_options.get("store") is False, f"{agent.name}: README Development Rule 11"
 
 
