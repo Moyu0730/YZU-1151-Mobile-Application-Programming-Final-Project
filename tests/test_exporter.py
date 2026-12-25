@@ -6,10 +6,25 @@ from pathlib import Path
 
 import pytest
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
+from docx.shared import Inches, Pt
 
-from core.paper import WATERMARK, Author, Figure, Paper, Reference, Table
+from core.paper import (
+    HEADINGS,
+    KEYWORDS_LABEL,
+    WATERMARK,
+    Author,
+    Figure,
+    Paper,
+    Reference,
+    Table,
+    figure_label,
+    keywords_line,
+    table_label,
+)
 from tools import exporter
-from tools.exporter import export_paper
+from tools.exporter import build_document, export_paper
 
 
 def make_png(path: Path) -> None:
@@ -25,24 +40,37 @@ def make_png(path: Path) -> None:
     )
 
 
+def words(count: int, word: str = "word") -> str:
+    return " ".join([word] * count)
+
+
 @pytest.fixture
 def paper(tmp_path: Path) -> Paper:
     make_png(tmp_path / "figure.png")
     return Paper(
         topic="cats",
         title="Cats and Quantum Naps",
-        abstract="Abstract text",
-        related_work="Related text",
-        method="m" * 2500,
-        results="Results text",
-        conclusion="Conclusion text",
+        abstract=f"{words(180)} We found p < .001.",
+        introduction=f"Opening introduction paragraph {words(295)} (Alpha, 2023).",
+        related_work=f"Related studies {words(295)} (Beta & Gamma, 2022).",
+        method=words(420),
+        results=f"The effect was significant, t(58) = 4.12, p < .001, M = 52.30, SD = 8.10, n = 30. "
+        f"{words(285)} (Zeta et al., 2021).",
+        conclusion=words(300),
         keywords=["cats", "naps", "quantum"],
-        authors=[Author("Zorblax Quimby", "Institute of Nothing")],
-        figures=[Figure("A cat", str(tmp_path / "figure.png"))],
-        tables=[Table("Naps", ["Group", "n"], [["Cats", "30"]])],
+        authors=[
+            Author("Zorblax Quimby", "Institute of Nothing"),
+            Author("Ada Fictus", "Department of Whimsy"),
+            Author("Orin Vale", "Institute of Nothing"),
+        ],
+        figures=[Figure("A Cat Napping", str(tmp_path / "figure.png"))],
+        tables=[Table("Nap Metrics", ["Group", "n", "M", "SD"], [["Cats", "30", "52.30", "8.10"]])],
         references=[
-            Reference(["Zed Zeta"], 2022, "Second", "Journal of Imaginary Results", 2, 1, "1-2"),
-            Reference(["Abe Alpha"], 2023, "First", "Journal of Imaginary Results", 1, 1, "3-4"),
+            Reference(
+                ["Zed Zeta", "Eli Echo", "Fay Fox"], 2021, "Third", "Journal of Imaginary Results", 3, 1, "21-30"
+            ),
+            Reference(["Bo Beta", "Cy Gamma"], 2022, "Second", "Journal of Imaginary Results", 2, 1, "11-20"),
+            Reference(["Abe Alpha"], 2023, "First", "Journal of Imaginary Results", 1, 1, "1-10"),
         ],
     )
 
@@ -62,27 +90,135 @@ def test_exports_docx_and_pdf(paper: Paper, tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("fake_pdf")
-def test_every_section_header_carries_the_watermark(paper: Paper, tmp_path: Path) -> None:
+def test_header_carries_left_watermark_and_right_page_number_at_12_pt(paper: Paper, tmp_path: Path) -> None:
     document = Document(export_paper(paper, str(tmp_path / "out"))[0])
-    assert all(
-        not section.different_first_page_header_footer and section.header.paragraphs[0].text == WATERMARK
-        for section in document.sections
-    )
+    for section in document.sections:
+        assert not section.different_first_page_header_footer
+        header = section.header.paragraphs[0]
+        assert header.alignment == WD_ALIGN_PARAGRAPH.LEFT
+        assert header.text.startswith(WATERMARK)
+        assert "\t" in header.text
+        assert "PAGE" in header._element.xml
+        assert all(run.font.size == Pt(12) for run in header.runs)
 
 
 @pytest.mark.usefixtures("fake_pdf")
-def test_follows_the_paper_format(paper: Paper, tmp_path: Path) -> None:
+def test_title_page_formats_authors_and_affiliations(paper: Paper, tmp_path: Path) -> None:
     document = Document(export_paper(paper, str(tmp_path / "out"))[0])
-    texts = [item.text for item in document.paragraphs]
-    headings = [text for text in texts if text[:2] in {"1.", "2.", "3.", "4."} or text in {"Abstract", "References"}]
-    assert headings == ["Abstract", "1. Related Work", "2. Method", "3. Results", "4. Conclusion", "References"]
-    assert "Table 1. Naps" in texts
-    assert "Figure 1. A cat" in texts
+    paragraphs = [item for item in document.paragraphs if item.text.strip()]
+    assert paragraphs[0].text == paper.title
+    assert paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert paragraphs[0].runs[0].bold is True
+
+    author_line = paragraphs[1]
+    assert author_line.alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert author_line.text == "Zorblax Quimby1, Ada Fictus2, and Orin Vale1"
+    superscripts = [run.text for run in author_line.runs if run.font.superscript]
+    assert superscripts == ["1", "2", "1"]
+
+    assert paragraphs[2].text == "1Institute of Nothing"
+    assert paragraphs[3].text == "2Department of Whimsy"
+
+    two_authors = paper
+    two_authors.authors = [
+        Author("Zorblax Quimby", "Institute of Nothing"),
+        Author("Ada Fictus", "Institute of Nothing"),
+    ]
+    two_doc = build_document(two_authors)
+    two_non_empty = [item.text for item in two_doc.paragraphs if item.text.strip()]
+    assert two_non_empty[1] == "Zorblax Quimby and Ada Fictus"
+    assert two_non_empty[2] == "Institute of Nothing"
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_follows_apa_7_pages_headings_spacing_and_introduction(paper: Paper, tmp_path: Path) -> None:
+    document = Document(export_paper(paper, str(tmp_path / "out"))[0])
+    paragraphs = document.paragraphs
+    texts = [item.text for item in paragraphs]
+
+    abstract_heading = paragraphs[texts.index(HEADINGS["abstract"])]
+    assert abstract_heading.paragraph_format.page_break_before is True
+    assert abstract_heading.alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert abstract_heading.runs[0].bold is True
+    assert abstract_heading.runs[0].font.size == Pt(12)
+
+    abstract_body = paragraphs[texts.index(HEADINGS["abstract"]) + 1]
+    assert abstract_body.paragraph_format.first_line_indent == Inches(0)
+    assert abstract_body.paragraph_format.line_spacing == 2.0
+
+    keyword_paragraph = paragraphs[texts.index(keywords_line(paper.keywords))]
+    assert keyword_paragraph.paragraph_format.first_line_indent == Inches(0.5)
+    assert keyword_paragraph.runs[0].text == KEYWORDS_LABEL
+    assert keyword_paragraph.runs[0].italic is True
+    assert not keyword_paragraph.runs[1].italic
+
+    repeated_title_index = texts.index(paper.title, texts.index(HEADINGS["abstract"]) + 1)
+    repeated_title = paragraphs[repeated_title_index]
+    assert repeated_title.paragraph_format.page_break_before is True
+    assert repeated_title.alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert repeated_title.runs[0].bold is True
+
+    intro_paragraph = paragraphs[repeated_title_index + 1]
+    assert intro_paragraph.text.startswith("Opening introduction paragraph")
+    assert intro_paragraph.alignment == WD_ALIGN_PARAGRAPH.LEFT
+    assert intro_paragraph.paragraph_format.first_line_indent == Inches(0.5)
+    assert intro_paragraph.paragraph_format.line_spacing == 2.0
+    assert intro_paragraph.runs[0].font.size == Pt(12)
+
+    level_one = [
+        item.text
+        for item in paragraphs
+        if item.text in {HEADINGS["related_work"], HEADINGS["method"], HEADINGS["results"], HEADINGS["conclusion"]}
+    ]
+    assert level_one == [HEADINGS["related_work"], HEADINGS["method"], HEADINGS["results"], HEADINGS["conclusion"]]
+    assert not any(text.startswith(("1. ", "2. ", "3. ", "4. ")) for text in texts)
+
+    references_heading = paragraphs[texts.index(HEADINGS["references"])]
+    assert references_heading.paragraph_format.page_break_before is True
+    assert references_heading.alignment == WD_ALIGN_PARAGRAPH.CENTER
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_formats_figures_tables_stats_and_references_in_apa_7(paper: Paper, tmp_path: Path) -> None:
+    document = Document(export_paper(paper, str(tmp_path / "out"))[0])
+    paragraphs = document.paragraphs
+    texts = [item.text for item in paragraphs]
+
+    results_paragraph = next(item for item in paragraphs if "t(58) = 4.12" in item.text)
+    italic_symbols = [run.text for run in results_paragraph.runs if run.italic]
+    assert italic_symbols == ["t", "p", "M", "SD", "n"]
+
+    fig_label_index = texts.index(figure_label(1))
+    assert paragraphs[fig_label_index].runs[0].bold is True
+    assert paragraphs[fig_label_index].alignment == WD_ALIGN_PARAGRAPH.LEFT
+    assert paragraphs[fig_label_index + 1].text == "A Cat Napping"
+    assert paragraphs[fig_label_index + 1].runs[0].italic is True
+    assert "drawing" in paragraphs[fig_label_index + 2]._element.xml
     assert len(document.inline_shapes) == 1
+
+    tbl_label_index = texts.index(table_label(1))
+    assert paragraphs[tbl_label_index].runs[0].bold is True
+    assert paragraphs[tbl_label_index + 1].text == "Nap Metrics"
+    assert paragraphs[tbl_label_index + 1].runs[0].italic is True
     assert len(document.tables) == 1
-    assert texts.index("Table 1. Naps") < texts.index("Figure 1. A cat")
-    assert texts[-2].startswith("Alpha, A.")
-    assert texts[-1].startswith("Zeta, Z.")
+
+    table = document.tables[0]
+    table_borders = table._tbl.tblPr.find(qn("w:tblBorders"))
+    assert table_borders is not None
+    assert table_borders.find(qn("w:top")).get(qn("w:val")) == "single"
+    assert table_borders.find(qn("w:bottom")).get(qn("w:val")) == "single"
+    assert table_borders.find(qn("w:left")).get(qn("w:val")) == "none"
+    assert table_borders.find(qn("w:right")).get(qn("w:val")) == "none"
+    assert table_borders.find(qn("w:insideV")).get(qn("w:val")) == "none"
+    header_italic = [cell.paragraphs[0].runs[0].italic for cell in table.rows[0].cells]
+    assert header_italic == [False, True, True, True]
+
+    references_index = texts.index(HEADINGS["references"])
+    reference_paragraphs = paragraphs[references_index + 1 :]
+    assert [item.text.split(",")[0] for item in reference_paragraphs] == ["Alpha", "Beta", "Zeta"]
+    assert reference_paragraphs[0].paragraph_format.left_indent == Inches(0.5)
+    assert reference_paragraphs[0].paragraph_format.first_line_indent == Inches(-0.5)
+    assert any(run.italic and "Journal of Imaginary Results" in run.text for run in reference_paragraphs[0].runs)
 
 
 @pytest.mark.usefixtures("fake_pdf")
