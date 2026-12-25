@@ -42,6 +42,7 @@ class Author:
 class Figure:
     caption: str
     path: str
+    section: str = "results"  # printed after this section's text; numbered in list order
 
 
 @dataclass
@@ -78,6 +79,8 @@ class Paper:
     figures: list[Figure] = field(default_factory=list)
     tables: list[Table] = field(default_factory=list)
     references: list[Reference] = field(default_factory=list)
+    statistics: str = ""  # the fake t-test line the Results writer must report exactly
+    method_steps: list[str] = field(default_factory=list)  # the procedure the Method flowchart shows
     reviews: dict[str, str] = field(default_factory=dict)
     retries: dict[str, int] = field(default_factory=dict)
 

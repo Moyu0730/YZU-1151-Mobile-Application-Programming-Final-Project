@@ -18,9 +18,10 @@ async def fake_writer(name: str, paper: Paper) -> str:
     started, finished, ready, results_done = state.get()
     started.append(name)
     assert paper.outline == "Approved outline"
+    assert paper.keywords == ["clouds"]
     if name in BODY:
         # A sequential implementation cannot reach the fourth writer.
-        if len(started) == len(BODY):
+        if len(started) == len(BODY) + 1:  # after the metadata step
             ready.set()
         await ready.wait()
         if name == "results":
@@ -35,9 +36,17 @@ async def fake_writer(name: str, paper: Paper) -> str:
     return f"Text for {name}"
 
 
+async def fake_metadata(paper: Paper) -> Paper:
+    started = state.get()[0]
+    assert not started
+    started.append("metadata")
+    paper.keywords = ["clouds"]
+    return paper
+
+
 @workflow(name="writing_test")
 async def flow(paper: Paper, ctx: RunContext) -> Paper:
-    draft = await writing_flow(paper, fake_writer)
+    draft = await writing_flow(paper, fake_writer, fake_metadata)
     await ctx.request_info({"kind": "review", "reviews": []}, dict)
     return draft
 
@@ -72,12 +81,16 @@ def test_parallel_writing_then_abstract_and_conclusion() -> None:
         draft = outputs[0]
         assert isinstance(draft, Paper)
         assert original.introduction == ""
-        assert set(started[:4]) == set(BODY)
+        assert original.keywords == []
+        assert started[0] == "metadata"
+        assert set(started[1:5]) == set(BODY)
         assert finished[0] == "results"
         assert finished[4:] == ["abstract", "conclusion"]
-        assert len(started) == len(finished) == 6
-        for name in (*BODY, "abstract", "conclusion"):
-            assert getattr(draft, name) == f"Text for {name}"
+        assert len(started) == len(finished) + 1 == 7
+        assert draft.keywords == ["clouds"]
+        assert events[3] == ("paper", draft.to_dict() | dict.fromkeys((*BODY, "abstract", "conclusion"), ""))
+        for name in ("metadata", *BODY, "abstract", "conclusion"):
+            assert name == "metadata" or getattr(draft, name) == f"Text for {name}"
             states = [data["state"] for event, data in events if event == "agent" and data["agent"] == name]
             assert states == ["running", "done"]
         assert events == before_resume
