@@ -11,6 +11,7 @@ from core.paper import SECTIONS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
 CHART = Figure("Mean Scores", "output/chart.png")
+FLOWCHART = Figure("Flowchart", "output/flowchart.png", section="method")
 METADATA = {
     "authors": [{"name": "Quill Wafflequark", "affiliation": "University of Nowhere"}],
     "keywords": ["clouds", "gardening", "nonsense"],
@@ -25,6 +26,7 @@ METADATA = {
             "pages": "1-9",
         }
     ],
+    "method_steps": ["Plant clouds", "Water them"],
     "figure_captions": ["A Cloud in a Pot"],
 }
 
@@ -49,11 +51,13 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.figures == [UPLOADED]
                 assert not paper.references
             else:
-                assert paper.figures == [CHART, Figure("A Cloud in a Pot", UPLOADED.path)]
+                assert paper.figures == [FLOWCHART, CHART, Figure("A Cloud in a Pot", UPLOADED.path)]
                 assert paper.keywords == METADATA["keywords"]
                 assert ("Cite only the references of the paper" in prompt) == (self.name in SECTIONS)
             assert ("Report exactly these statistics: t(" in prompt) == (self.name == "results")
-            assert ("Refer to Table 1 and Figure 1 and Figure 2." in prompt) == (self.name == "results")
+            assert ("Refer to Table 1 and Figure 2 and Figure 3." in prompt) == (self.name == "results")
+            method_line = "refer to Figure 1: 1. Plant clouds 2. Water them"
+            assert (method_line in prompt) == (self.name == "method")
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
             if self.name == "metadata":
                 assert paper.tables[0].headers == ["Group", "n", "Mean", "SD"]
@@ -87,6 +91,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
         METADATA_WRITER=FakeAgent("metadata"),
     )
     monkeypatch.setattr(import_module("workflows.paper_pipeline"), "draw_chart", lambda table: CHART)
+    monkeypatch.setattr(import_module("workflows.paper_pipeline"), "draw_flowchart", lambda steps: FLOWCHART)
     monkeypatch.setitem(sys.modules, "paper_agents", agents)
     monkeypatch.setitem(sys.modules, "tools.checker", SimpleNamespace(check_paper=check_paper))
     monkeypatch.setitem(sys.modules, "tools.exporter", SimpleNamespace(export_paper=export_paper))

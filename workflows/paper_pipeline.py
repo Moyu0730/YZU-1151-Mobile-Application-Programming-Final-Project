@@ -11,20 +11,31 @@ from agent_framework import RunContext, step, workflow
 
 from core.paper import Paper, Table, figure_label, table_label
 from core.progress import report
-from tools.chart import draw_chart
+from tools.chart import draw_chart, draw_flowchart
 from tools.fake_data import generate_fake_data
 from workflows.outline_flow import outline_flow
 from workflows.review_flow import REVIEWER_NAMES, review_flow
 from workflows.writing_flow import writing_flow
 
 
+def figure_labels(paper: Paper, section: str) -> str:
+    """The labels of the figures printed after `section`, numbered in the order of the whole paper."""
+    numbers = [number for number, figure in enumerate(paper.figures, start=1) if figure.section == section]
+    return " and ".join(figure_label(number) for number in numbers)
+
+
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     """Use the same writer for the initial draft and advisor revisions."""
     agent = import_module("paper_agents").WRITERS[section]
     prompt = f"Write only the {section} in English."
+    if section == "method" and paper.method_steps:
+        steps = " ".join(f"{number}. {step}" for number, step in enumerate(paper.method_steps, start=1))
+        prompt += f"\nDescribe these steps in this order and refer to {figure_labels(paper, 'method')}: {steps}"
     if section == "results":
-        figures = " and ".join(figure_label(number) for number in range(1, len(paper.figures) + 1))
-        prompt += f"\nReport exactly these statistics: {paper.statistics}\nRefer to {table_label(1)} and {figures}."
+        prompt += (
+            f"\nReport exactly these statistics: {paper.statistics}"
+            f"\nRefer to {table_label(1)} and {figure_labels(paper, 'results')}."
+        )
     if section == "related_work":
         prompt += "\nCite every reference of the paper at least once."
     if paper.references:
@@ -40,28 +51,30 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
 
 
 async def fill_metadata(paper: Paper) -> Paper:
-    """Add the fake table, its chart as Figure 1, and the metadata writer's fields and figure captions."""
+    """Add the fake table, the metadata writer's fields, the Method flowchart (Figure 1) and the chart (Figure 2)."""
     fake_data = cast(Callable[..., dict[str, Any]], generate_fake_data.func)  # the plain function under @tool
     data = fake_data(topic=paper.topic)
     table = Table(data["caption"], data["headers"], data["rows"])
-    chart = await asyncio.to_thread(draw_chart, table)
     paper = Paper.from_dict({**paper.to_dict(), "tables": [asdict(table)], "statistics": data["statistics"]})
     agent = import_module("paper_agents").METADATA_WRITER
     response = await agent.run(
-        "Write the authors, keywords, references and figure captions of the paper as one JSON object."
+        "Write the authors, keywords, references, method steps and figure captions of the paper as one JSON object."
         f"\nPaper: {json.dumps(paper.to_dict())}"
     )
     # An invalid reply raises here, so the run fails with the reason.
     reply = json.loads(str(response.text).strip().removeprefix("```json").removesuffix("```"))
     captions = zip(paper.figures, reply["figure_captions"], strict=True)
-    uploaded = [{"caption": caption, "path": figure.path} for figure, caption in captions]
+    uploaded = [{**asdict(figure), "caption": caption} for figure, caption in captions]
+    flowchart = await asyncio.to_thread(draw_flowchart, reply["method_steps"])
+    chart = await asyncio.to_thread(draw_chart, table)
     return Paper.from_dict(
         {
             **paper.to_dict(),
             "authors": reply["authors"],
             "keywords": reply["keywords"],
             "references": reply["references"],
-            "figures": [asdict(chart), *uploaded],
+            "method_steps": reply["method_steps"],
+            "figures": [asdict(flowchart), asdict(chart), *uploaded],
         }
     )
 

@@ -207,10 +207,9 @@ function renderPaper() {
     if (section !== "introduction") text.append(el("h3", "", PAPER_HEADINGS[section]));
     if (!p[section]) { skeleton(text, 4); continue; }
     paragraphs(text, p[section], revised(section));
-    if (section === "results") {
-      (p.figures ?? []).forEach((f, i) => text.append(figureNode(f, i + 1)));
-      (p.tables ?? []).forEach((t, i) => text.append(tableNode(t, i + 1)));
-    }
+    // A figure is printed after its section (the flowchart after the Method) but numbered across the paper.
+    (p.figures ?? []).forEach((f, i) => { if ((f.section ?? "results") === section) text.append(figureNode(f, i + 1)); });
+    if (section === "results") (p.tables ?? []).forEach((t, i) => text.append(tableNode(t, i + 1)));
   }
 
   if (p.references?.length) {

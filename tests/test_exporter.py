@@ -256,3 +256,14 @@ def test_pdf_raises_when_no_converter_exists(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(RuntimeError, match="Word or LibreOffice"):
         exporter.convert_to_pdf(tmp_path / "a.docx", tmp_path / "a.pdf")
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_prints_each_figure_after_its_section(paper: Paper, tmp_path: Path) -> None:
+    paper.figures.insert(0, Figure("Flowchart of the Study Procedure", paper.figures[0].path, section="method"))
+    texts = [item.text for item in Document(export_paper(paper, str(tmp_path / "out"))[0]).paragraphs]
+
+    flowchart, chart = texts.index(figure_label(1)), texts.index(figure_label(2))
+    assert texts[flowchart + 1] == "Flowchart of the Study Procedure"
+    assert texts.index(HEADINGS["method"]) < flowchart < texts.index(HEADINGS["results"]) < chart
+    assert texts[chart + 1] == "A Cat Napping"

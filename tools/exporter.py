@@ -316,14 +316,18 @@ def _add_table(document: Any, number: int, table: Table) -> None:
     _style_apa_table(grid)
 
 
-def _add_figures_and_tables(document: Any, paper: Paper) -> None:
+def _add_figures_and_tables(document: Any, paper: Paper, section: str) -> None:
+    """Add the figures printed after `section`, numbered across the paper, and after the Results the tables."""
     for number, figure in enumerate(paper.figures, start=1):
+        if figure.section != section:
+            continue
         _add_paragraph(document, figure_label(number), bold=True, keep_with_next=True)
         _add_paragraph(document, figure.caption, italic=True, keep_with_next=True)
         image_paragraph = _add_paragraph(document)
         image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=FIGURE_WIDTH)
     for number, table in enumerate(paper.tables, start=1):
-        _add_table(document, number, table)
+        if section == "results":
+            _add_table(document, number, table)
 
 
 def build_document(paper: Paper) -> Any:
@@ -354,8 +358,7 @@ def build_document(paper: Paper) -> Any:
                 keep_with_next=True,
             )
         _add_body(document, getattr(paper, name))
-        if name == "results":
-            _add_figures_and_tables(document, paper)
+        _add_figures_and_tables(document, paper, name)
 
     _add_paragraph(
         document,

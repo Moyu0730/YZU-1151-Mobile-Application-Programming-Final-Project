@@ -1,4 +1,4 @@
-"""Draw Figure 1 of every paper: a bar chart of the fake table's group means."""
+"""Draw the figures every paper has: the Method flowchart and the bar chart of the fake table's group means."""
 
 import math
 import uuid
@@ -14,6 +14,7 @@ LEFT, RIGHT, TOP, BOTTOM = 160, 60, 50, 120  # plot margins in px
 FONT_SIZE = 32
 BLACK, GRAY, WHITE = (0, 0, 0), (170, 170, 170), (255, 255, 255)
 TICKS = 5
+FLOW_WIDTH, BOX_WIDTH, PADDING, GAP, LINE = 880, 760, 24, 80, 40  # flowchart layout in px
 
 
 def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -68,9 +69,45 @@ def draw_chart(table: Table, out_dir: str = "output") -> Figure:
     text = text.rotate(90, expand=True)
     image.paste(text, (20, (y0 + y1 - text.height) // 2))
 
+    caption = f"{label} Scores of the {' and '.join(groups)} Groups"
+    return Figure(caption=caption, path=save(image, out_dir, "chart"))
+
+
+def wrap(text: str, draw: ImageDraw.ImageDraw, font: ImageFont.FreeTypeFont | ImageFont.ImageFont) -> str:
+    lines = [""]
+    for word in text.split():
+        line = f"{lines[-1]} {word}".strip()
+        if lines[-1] and draw.textlength(line, font=font) > BOX_WIDTH - 2 * PADDING:
+            lines.append(word)
+        else:
+            lines[-1] = line
+    return "\n".join(lines)
+
+
+def draw_flowchart(steps: list[str], out_dir: str = "output") -> Figure:
+    """Draw the steps top to bottom as boxes joined by arrows; the figure is printed after the Method."""
+    font = load_font(FONT_SIZE)
+    texts = [wrap(step, ImageDraw.Draw(Image.new("RGB", (1, 1))), font) for step in steps]
+    heights = [LINE * (text.count("\n") + 1) + 2 * PADDING for text in texts]
+    image = Image.new("RGB", (FLOW_WIDTH, sum(heights) + GAP * len(steps)), WHITE)  # GAP / 2 above and below
+    draw = ImageDraw.Draw(image)
+    left, center, top = (FLOW_WIDTH - BOX_WIDTH) // 2, FLOW_WIDTH // 2, GAP // 2
+    for index, (text, height) in enumerate(zip(texts, heights, strict=True)):
+        if index:
+            draw.line([(center, top - GAP), (center, top - 14)], fill=BLACK, width=3)
+            draw.polygon([(center - 12, top - 18), (center + 12, top - 18), (center, top)], fill=BLACK)
+        draw.rectangle([left, top, left + BOX_WIDTH, top + height], outline=BLACK, width=3)
+        draw.multiline_text(
+            (center, top + height / 2), text, fill=BLACK, font=font, anchor="mm", align="center", spacing=8
+        )
+        top += height + GAP
+    return Figure(caption="Flowchart of the Study Procedure", path=save(image, out_dir, "flowchart"), section="method")
+
+
+def save(image: Image.Image, out_dir: str, name: str) -> str:
+    """Save a PNG that no other paper's figure can overwrite; return its path relative to the repo root."""
     directory = ROOT / out_dir
     directory.mkdir(parents=True, exist_ok=True)
-    file = directory / f"chart_{uuid.uuid4().hex}.png"
+    file = directory / f"{name}_{uuid.uuid4().hex}.png"
     image.save(file)
-    caption = f"{label} Scores of the {' and '.join(groups)} Groups"
-    return Figure(caption=caption, path=file.relative_to(ROOT).as_posix())
+    return file.relative_to(ROOT).as_posix()
