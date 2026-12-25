@@ -1,12 +1,32 @@
 import asyncio
 import json
 import sys
+from importlib import import_module
 from types import SimpleNamespace
 
 import pytest
 
 from app_web import Run, drive, find_pipeline
 from core.paper import SECTIONS, Figure, Paper
+
+UPLOADED = Figure("", "output/cloud.png")
+CHART = Figure("Mean Scores", "output/chart.png")
+METADATA = {
+    "authors": [{"name": "Quill Wafflequark", "affiliation": "University of Nowhere"}],
+    "keywords": ["clouds", "gardening", "nonsense"],
+    "references": [
+        {
+            "authors": ["Snorbett, B."],
+            "year": 2021,
+            "title": "Clouds",
+            "journal": "J",
+            "volume": 1,
+            "issue": 2,
+            "pages": "1-9",
+        }
+    ],
+    "figure_captions": ["A Cloud in a Pot"],
+}
 
 
 @pytest.mark.parametrize("revise", [False, True])
@@ -25,7 +45,20 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 "\nRevise the existing section using this advisor feedback: "
             )
             paper = Paper.from_dict(json.loads(data))
-            assert paper.figures == [Figure("", "output/cloud.png")]
+            if self.name in ("title", "outline", "metadata"):
+                assert paper.figures == [UPLOADED]
+                assert not paper.references
+            else:
+                assert paper.figures == [CHART, Figure("A Cloud in a Pot", UPLOADED.path)]
+                assert paper.keywords == METADATA["keywords"]
+                assert ("Cite only the references of the paper" in prompt) == (self.name in SECTIONS)
+            assert ("Report exactly these statistics: t(" in prompt) == (self.name == "results")
+            assert ("Refer to Table 1 and Figure 1 and Figure 2." in prompt) == (self.name == "results")
+            assert ("Cite every reference" in prompt) == (self.name == "related_work")
+            if self.name == "metadata":
+                assert paper.tables[0].headers == ["Group", "n", "Mean", "SD"]
+                assert paper.statistics.startswith("t(")
+                return SimpleNamespace(text=f"```json\n{json.dumps(METADATA)}\n```")
             if self.name == "title":
                 return SimpleNamespace(text=f"Study of {paper.topic}")
             if self.name == "outline":
@@ -51,7 +84,9 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
     agents = SimpleNamespace(
         WRITERS={name: FakeAgent(name) for name in SECTIONS},
         REVIEWERS=[FakeAgent(name) for name in names],
+        METADATA_WRITER=FakeAgent("metadata"),
     )
+    monkeypatch.setattr(import_module("workflows.paper_pipeline"), "draw_chart", lambda table: CHART)
     monkeypatch.setitem(sys.modules, "paper_agents", agents)
     monkeypatch.setitem(sys.modules, "tools.checker", SimpleNamespace(check_paper=check_paper))
     monkeypatch.setitem(sys.modules, "tools.exporter", SimpleNamespace(export_paper=export_paper))
@@ -60,7 +95,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
         pipeline = find_pipeline()
         assert pipeline is not None
         backend = Run()
-        paper = Paper(topic="Clouds", figures=[Figure("", "output/cloud.png")])
+        paper = Paper(topic="Clouds", figures=[UPLOADED])
         task = asyncio.create_task(drive(backend, pipeline, paper))
         events = []
         requests: list[str] = []
@@ -100,6 +135,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
         assert [data for event, data in events if event == "checks"] == [
             {"checks": [{"label": errors[0] if errors else "Paper format", "ok": not errors}]}
         ]
+        assert calls.count("metadata") == 1
         for name in (*SECTIONS, *names):
             assert calls.count(name) == 1 + int(revise and name in ("outline", "method", *names))
         assert calls.count("checker") == 1

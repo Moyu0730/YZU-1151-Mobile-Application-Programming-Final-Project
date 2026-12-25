@@ -78,6 +78,7 @@ class Paper:
     figures: list[Figure] = field(default_factory=list)
     tables: list[Table] = field(default_factory=list)
     references: list[Reference] = field(default_factory=list)
+    statistics: str = ""  # the fake t-test line the Results writer must report exactly
     reviews: dict[str, str] = field(default_factory=dict)
     retries: dict[str, int] = field(default_factory=dict)
 
