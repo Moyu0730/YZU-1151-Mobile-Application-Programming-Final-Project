@@ -39,7 +39,7 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 - Page 1, title page: the title three to four double-spaced lines from the top, bold, centered, title case; one blank double-spaced line; the authors, centered (`A`, `A and B`, `A, B, and C`); then each affiliation on its own centered line. With more than one affiliation, every author and affiliation carries a superscript number.
 - Page 2, abstract: the heading "Abstract", bold, centered; one paragraph, not indented; then the keywords line on its own line, indented 0.5 inch, the label in italics. The keywords line is `keywords_line(keywords)`: "Keywords: " followed by the keywords joined with ", ".
 - Page 3, text: the title repeated in title case, bold, centered, in place of an "Introduction" heading; then the introduction; then each following section heading in `BODY_SECTIONS` order (Level 1: bold, centered, title case), each followed by its paragraphs.
-- Figures, inside Results, numbered from 1: `figure_label(n)` in bold ("Figure 1"), the caption on the next line in italic title case, both flush left above the figure.
+- Figures, printed after their `Figure.section`, numbered from 1 across the paper: `figure_label(n)` in bold ("Figure 1"), the caption on the next line in italic title case, both flush left above the figure. Figure 1 is the flowchart of the method steps ("Flowchart of the Study Procedure"), printed after the Method. Figure 2 is the chart drawn from Table 1 ("Mean Scores of the Control and Treatment Groups"), in Results, followed by Table 1. Figure 3 and up are the user's uploaded figures, in Results, each captioned by `METADATA_WRITER`.
 - Tables, inside Results, numbered from 1: `table_label(n)` in bold ("Table 1"), the caption in italics, both flush left above the table; horizontal rules only (top, under the header, bottom), no vertical lines.
 - New page, references: the heading "References", bold, centered; entries double spaced, hanging indent 0.5 inch, sorted by the first author's surname.
 
@@ -49,7 +49,7 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 
 - The title, the abstract, and every section in `BODY_SECTIONS` are non-empty. The title is in title case.
 - Abstract: 150-250 words (`ABSTRACT_WORDS`). Keywords: 3-5 (`KEYWORD_COUNT`), lowercase except proper nouns.
-- At least 1 figure and 1 table, each with a caption.
+- At least 1 figure and 1 table, each with a caption (Figure 1 is the flowchart of the method steps, after the Method; Figure 2 is the chart drawn from Table 1, in Results; an uploaded figure follows it).
 - At least 3 references (`MIN_REFERENCES`).
 - Total: 1500-3000 words (`TOTAL_WORDS`), counting the abstract and the body sections.
 - Statistics: symbols in italics (`p`, `t`, `F`, `M`, `SD`, `n`); no leading zero for values that cannot exceed 1 (`p < .05`, `p = .003`); exact p values to two or three decimals.

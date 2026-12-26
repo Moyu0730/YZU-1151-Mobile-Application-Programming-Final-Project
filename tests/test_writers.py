@@ -1,11 +1,12 @@
 from agent_framework import Agent, FunctionTool
 
 from core.paper import SECTIONS
-from paper_agents import AGENT_TOOLS, REVIEWERS, WRITERS
+from paper_agents import AGENT_TOOLS, METADATA_WRITER, REVIEWERS, WRITERS
 
 EXPECTED_WRITERS = {
     "title": "TitleWriter",
     "outline": "OutlineWriter",
+    "introduction": "IntroductionWriter",
     "related_work": "RelatedWorkWriter",
     "method": "MethodWriter",
     "results": "ResultsWriter",
@@ -19,7 +20,7 @@ def test_writers_cover_all_sections() -> None:
 
 
 def test_writers_are_agents() -> None:
-    assert len(WRITERS) == 7
+    assert len(WRITERS) == 8
     assert all(isinstance(writer, Agent) for writer in WRITERS.values())
 
 
@@ -32,6 +33,16 @@ def test_writer_names_follow_convention() -> None:
         assert writer.name
         assert writer.name.endswith("Writer")
         assert writer.name[0].isupper()
+
+
+def test_metadata_writer() -> None:
+    assert isinstance(METADATA_WRITER, Agent)
+    assert METADATA_WRITER.name == "MetadataWriter"
+    assert METADATA_WRITER.default_options.get("store") is False
+
+
+def test_metadata_writer_is_not_an_agent_tool() -> None:
+    assert all(tool.name != "ask_metadatawriter" for tool in AGENT_TOOLS)
 
 
 def test_agent_tools_cover_all_agents() -> None:

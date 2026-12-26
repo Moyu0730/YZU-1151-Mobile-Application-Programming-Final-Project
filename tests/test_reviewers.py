@@ -2,7 +2,7 @@ from agent_framework import Agent
 
 from paper_agents import REVIEWERS
 
-EXPECTED_REVIEWERS = ["StrictReviewer", "StatisticsReviewer", "AcademicToneReviewer"]
+EXPECTED_REVIEWERS = ["StrictReviewer", "SavageReviewer", "OffTopicReviewer"]
 
 
 def test_reviewers_are_three_agents() -> None:

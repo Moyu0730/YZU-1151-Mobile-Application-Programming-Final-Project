@@ -1,9 +1,9 @@
-"""Shared writer and reviewer agents."""
+"""Shared writer, metadata writer and reviewer agents."""
 
 from agent_framework import FunctionTool
 
 from .reviewers import REVIEWERS
-from .writers import WRITERS
+from .writers import METADATA_WRITER, WRITERS
 
 AGENT_TOOLS: list[FunctionTool] = [
     agent.as_tool(
@@ -14,4 +14,4 @@ AGENT_TOOLS: list[FunctionTool] = [
     if agent.name is not None
 ]
 
-__all__ = ["AGENT_TOOLS", "REVIEWERS", "WRITERS"]
+__all__ = ["AGENT_TOOLS", "METADATA_WRITER", "REVIEWERS", "WRITERS"]
