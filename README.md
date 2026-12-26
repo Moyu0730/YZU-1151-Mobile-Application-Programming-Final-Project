@@ -51,15 +51,24 @@
     │   ├── fake_journal_server.py
     │   └── filesystem_server.py
     ├── paper_agents/
+    │   ├── __init__.py
+    │   ├── writers.py
+    │   └── reviewers.py
     ├── skills/
+    │   ├── paper-format/
+    │   │   └── SKILL.md
+    │   ├── academic-tone/
+    │   │   └── SKILL.md
+    │   └── bs-detector/
+    │       └── SKILL.md
     ├── templates/
     │   └── paper_template.docx
     ├── tests/
     │   ├── conftest.py
     │   ├── test_app.py
     │   ├── test_app_web.py
-    │   ├── test_chart.py
     │   ├── test_buzzword_server.py
+    │   ├── test_chart.py
     │   ├── test_checker.py
     │   ├── test_citation.py
     │   ├── test_client.py
@@ -76,7 +85,9 @@
     │   ├── test_paper_pipeline.py (Modified)
     │   ├── test_progress.py
     │   ├── test_review_flow.py
+    │   ├── test_reviewers.py
     │   ├── test_session.py
+    │   ├── test_writers.py
     │   └── test_writing_flow.py
     ├── tools/
     │   ├── __init__.py
@@ -90,6 +101,118 @@
     │   ├── __init__.py
     │   ├── outline_flow.py
     │   ├── paper_pipeline.py (Modified)
+    │   ├── review_flow.py
+    │   └── writing_flow.py
+    ├── .editorconfig
+    ├── .gitattributes
+    ├── .gitignore
+    ├── .pre-commit-config.yaml
+    ├── app.py
+    ├── app_devui.py
+    ├── app_web.py
+    ├── index.html
+    ├── mcp_tools.py
+    ├── pyproject.toml
+    ├── README.md (Modified)
+    └── requirements.txt
+    ```
+
+## feat: Add Section Writers, Reviewers and Skills
+
+* Affected Files
+    1. Created
+        * `paper_agents/__init__.py` : `WRITERS`, `METADATA_WRITER`, `REVIEWERS`, `AGENT_TOOLS` (`agent.as_tool(...)`, one tool per writer and reviewer)
+        * `paper_agents/writers.py` : 8 section agents in `WRITERS`, keys are the `SECTIONS` names, plus `METADATA_WRITER`
+        * `paper_agents/reviewers.py` : 3 reviewer agents in `REVIEWERS`
+        * `skills/paper-format/SKILL.md` : APA 7th edition paper format rules for the agents
+        * `skills/academic-tone/SKILL.md` : Formal academic English tone rules for the agents
+        * `skills/bs-detector/SKILL.md` : Rules for detecting unsupported claims, contradictions and real-author leaks
+        * `tests/test_writers.py` : Tests for the writer registry, agent names, `METADATA_WRITER` and `AGENT_TOOLS`
+        * `tests/test_reviewers.py` : Tests for the reviewer registry and agent names
+        * `README.md` : Added this entry
+* Features
+    1. **Section writers** : 8 agents write one section each — `TitleWriter`, `OutlineWriter`, `IntroductionWriter`, `RelatedWorkWriter`, `MethodWriter`, `ResultsWriter`, `AbstractWriter`, `ConclusionWriter`; `WRITERS` keys are exactly the `SECTIONS` names in `core/paper.py`. All write in English and return only the section text, no heading, no markdown; the title is in Title Case and the abstract is 150-250 words
+    2. **Metadata writer** : `METADATA_WRITER` replies with one JSON object holding `authors`, `keywords`, `references`, `method_steps` and `figure_captions`, following the rules in "Specify the Paper Metadata". It uses `read_image` to caption uploaded figures and the fake journal MCP server (`list_fake_journals`) for fictional journals. Its `method_steps` (3 to 6 short imperative steps) are drawn as the Method flowchart (Figure 1). It is used directly by the pipeline, not as an agent tool
+    3. **Reviewers** : 3 agents review in parallel in this order — `StrictReviewer` for internal consistency, unsupported claims and statistical claims, `SavageReviewer` for tone, clarity and formatting, `OffTopicReviewer` for relevance to the topic. The order matches `REVIEWER_NAMES` (`strict`, `savage`, `off_topic`) in `workflows/review_flow.py`
+    4. **Agent tools** : `AGENT_TOOLS` exposes the 8 writers and 3 reviewers as tools named `ask_<agent name in lowercase>`, so the main agent can send a writing or review task to any of them
+    5. **Skills** : 3 read-only skills teach the agents the paper format (`paper-format`), academic tone (`academic-tone`) and how to detect bad fabrication (`bs-detector`); every fixed string and limit in `paper-format` comes from `core/paper.py`
+    6. **Tests** : `tests/test_writers.py` and `tests/test_reviewers.py` check the registries, the agent names, the metadata writer and the tool names, matching the interface checks in `tests/test_interfaces.py`
+* Project Progress Structure
+    ```
+    YZU-1151-Mobile-Application-Programming-Final-Project/
+    ├── .github/
+    │   ├── workflows/
+    │   │   └── ci.yml
+    │   ├── CODEOWNERS
+    │   └── pull_request_template.md
+    ├── assets/
+    │   ├── css/
+    │   │   └── index.css
+    │   └── js/
+    │       └── index.js
+    ├── core/
+    │   ├── __init__.py
+    │   ├── client.py
+    │   ├── main_agent.py
+    │   ├── paper.py
+    │   ├── progress.py
+    │   └── session.py
+    ├── mcp_servers/
+    │   ├── __init__.py
+    │   ├── buzzword_server.py
+    │   ├── fake_journal_server.py
+    │   └── filesystem_server.py
+    ├── paper_agents/ (Created)
+    │   ├── __init__.py (Created)
+    │   ├── writers.py (Created)
+    │   └── reviewers.py (Created)
+    ├── skills/
+    │   ├── paper-format/ (Created)
+    │   │   └── SKILL.md (Created)
+    │   ├── academic-tone/ (Created)
+    │   │   └── SKILL.md (Created)
+    │   └── bs-detector/ (Created)
+    │       └── SKILL.md (Created)
+    ├── templates/
+    │   └── paper_template.docx
+    ├── tests/
+    │   ├── conftest.py
+    │   ├── test_app.py
+    │   ├── test_app_web.py
+    │   ├── test_buzzword_server.py
+    │   ├── test_chart.py
+    │   ├── test_checker.py
+    │   ├── test_citation.py
+    │   ├── test_client.py
+    │   ├── test_exporter.py
+    │   ├── test_fake_data.py
+    │   ├── test_fake_journal_server.py
+    │   ├── test_filesystem_server.py
+    │   ├── test_image_input.py
+    │   ├── test_interfaces.py
+    │   ├── test_main_agent.py
+    │   ├── test_mcp_tools.py
+    │   ├── test_outline_flow.py
+    │   ├── test_paper.py
+    │   ├── test_paper_pipeline.py
+    │   ├── test_progress.py
+    │   ├── test_review_flow.py
+    │   ├── test_reviewers.py (Created)
+    │   ├── test_session.py
+    │   ├── test_writers.py (Created)
+    │   └── test_writing_flow.py
+    ├── tools/
+    │   ├── __init__.py
+    │   ├── chart.py
+    │   ├── checker.py
+    │   ├── citation.py
+    │   ├── exporter.py
+    │   ├── fake_data.py
+    │   └── image_input.py
+    ├── workflows/
+    │   ├── __init__.py
+    │   ├── outline_flow.py
+    │   ├── paper_pipeline.py
     │   ├── review_flow.py
     │   └── writing_flow.py
     ├── .editorconfig
