@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import json
 import sys
 from importlib import import_module
@@ -41,6 +42,12 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
         def __init__(self, name: str) -> None:
             self.name = name
 
+        async def __aenter__(self) -> "FakeAgent":
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
         async def run(self, prompt: str) -> SimpleNamespace:
             calls.append(self.name)
             data, _, feedback = prompt.split("Paper: ", 1)[1].partition(
@@ -54,12 +61,19 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.figures == [FLOWCHART, CHART, Figure("A Cloud in a Pot", UPLOADED.path)]
                 assert paper.keywords == METADATA["keywords"]
                 assert ("Cite only the references of the paper" in prompt) == (self.name in SECTIONS)
-            assert ("Report exactly these statistics: t(" in prompt) == (self.name == "results")
+            assert ("Report exactly these statistics as plain text (the exporter sets the italics): t(" in prompt) == (
+                self.name == "results"
+            )
             assert ("Refer to Table 1 and Figure 2 and Figure 3." in prompt) == (self.name == "results")
             method_line = "refer to Figure 1: 1. Plant clouds 2. Water them"
             assert (method_line in prompt) == (self.name == "method")
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
+            if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
+                assert " Write about " in prompt
+            assert ("two independent groups, Control and Treatment, with n = " in prompt) == (self.name == "method")
             if self.name == "metadata":
+                # Run outside the workflow's context, so tasks it starts (MCP clients) are not cancelled at a pause.
+                assert len(contextvars.copy_context()) == 0
                 assert paper.tables[0].headers == ["Group", "n", "Mean", "SD"]
                 assert paper.statistics.startswith("t(")
                 return SimpleNamespace(text=f"```json\n{json.dumps(METADATA)}\n```")

@@ -1,6 +1,7 @@
 """Run the four paper stages for the web backend."""
 
 import asyncio
+import contextvars
 import json
 from collections.abc import Callable
 from dataclasses import asdict
@@ -17,6 +18,9 @@ from workflows.outline_flow import outline_flow
 from workflows.review_flow import REVIEWER_NAMES, review_flow
 from workflows.writing_flow import writing_flow
 
+# With a 200-word abstract these add up to about 1950 words, inside TOTAL_WORDS (1500-3000).
+SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "results": 350, "conclusion": 250}
+
 
 def figure_labels(paper: Paper, section: str) -> str:
     """The labels of the figures printed after `section`, numbered in the order of the whole paper."""
@@ -28,12 +32,18 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     """Use the same writer for the initial draft and advisor revisions."""
     agent = import_module("paper_agents").WRITERS[section]
     prompt = f"Write only the {section} in English."
+    if section in SECTION_WORDS:
+        prompt += f" Write about {SECTION_WORDS[section]} words."
+    if section == "method" and paper.tables:
+        rows = paper.tables[0].rows
+        groups = " and ".join(row[0] for row in rows)
+        prompt += f"\nThe study compares two independent groups, {groups}, with n = {rows[0][1]} in each group."
     if section == "method" and paper.method_steps:
         steps = " ".join(f"{number}. {step}" for number, step in enumerate(paper.method_steps, start=1))
         prompt += f"\nDescribe these steps in this order and refer to {figure_labels(paper, 'method')}: {steps}"
     if section == "results":
         prompt += (
-            f"\nReport exactly these statistics: {paper.statistics}"
+            f"\nReport exactly these statistics as plain text (the exporter sets the italics): {paper.statistics}"
             f"\nRefer to {table_label(1)} and {figure_labels(paper, 'results')}."
         )
     if section == "related_work":
@@ -57,10 +67,18 @@ async def fill_metadata(paper: Paper) -> Paper:
     table = Table(data["caption"], data["headers"], data["rows"])
     paper = Paper.from_dict({**paper.to_dict(), "tables": [asdict(table)], "statistics": data["statistics"]})
     agent = import_module("paper_agents").METADATA_WRITER
-    response = await agent.run(
+    prompt = (
         "Write the authors, keywords, references, method steps and figure captions of the paper as one JSON object."
         f"\nPaper: {json.dumps(paper.to_dict())}"
     )
+
+    async def ask() -> Any:
+        async with agent:  # its MCP servers open and close here
+            return await agent.run(prompt)
+
+    # The workflow tracks every task started in its context and cancels them at the advisor pause; the MCP
+    # client's background tasks would be among them and take the whole run down. An empty context avoids that.
+    response = await asyncio.create_task(ask(), context=contextvars.Context())
     # An invalid reply raises here, so the run fails with the reason.
     reply = json.loads(str(response.text).strip().removeprefix("```json").removesuffix("```"))
     captions = zip(paper.figures, reply["figure_captions"], strict=True)
