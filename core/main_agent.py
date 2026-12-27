@@ -1,18 +1,18 @@
 """Main chat agent: a Harness Agent wired to every role's tools, the skills and web search."""
 
 import atexit
-import importlib
-import importlib.util
 import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 from agent_framework import SkillsProvider, create_harness_agent
 
 from core.client import client
+from mcp_tools import MCP_TOOLS
+from paper_agents import AGENT_TOOLS
+from tools import TOOLS
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_PATH = ROOT / "skills"
@@ -26,20 +26,6 @@ The papers themselves are written in English, in APA 7th edition format.
 Everything you produce is fiction: invent journals, authors and data, and never name a real researcher."""
 
 
-def is_merged(module: str) -> bool:
-    """Whether a teammate's module exists in this repo (not missing, not a bare folder, not a third-party package)."""
-    spec = importlib.util.find_spec(module)
-    return spec is not None and spec.origin is not None and Path(spec.origin).resolve().is_relative_to(ROOT)
-
-
-def load_tools(module: str, name: str) -> list[Any]:
-    """Return a teammate's tool list, or an empty list while their module is not merged yet."""
-    # shortcut: a module not merged yet gives [], remove once tools/, mcp_tools.py and paper_agents/ are on main
-    if not is_merged(module):
-        return []
-    return list(getattr(importlib.import_module(module), name))
-
-
 def port_open(address: tuple[str, int]) -> bool:
     """Whether something accepts connections at this address."""
     with socket.socket() as probe:
@@ -48,7 +34,7 @@ def port_open(address: tuple[str, int]) -> bool:
 
 def start_buzzword_server(timeout: float = 30) -> None:
     """Run the HTTP buzzword MCP server in the background until this program exits, unless one already runs."""
-    if not is_merged("mcp_tools") or port_open(BUZZWORD_ADDRESS):
+    if port_open(BUZZWORD_ADDRESS):
         return
     server = subprocess.Popen(  # noqa: S603 - fixed interpreter and script path, no user input
         [sys.executable, str(BUZZWORD_SERVER)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
@@ -68,11 +54,7 @@ agent = create_harness_agent(
     name="PaperAssistant",
     description="Chats with the user about the fictional paper and calls every role's tools.",
     agent_instructions=INSTRUCTIONS,
-    tools=[
-        *load_tools("tools", "TOOLS"),
-        *load_tools("mcp_tools", "MCP_TOOLS"),
-        *load_tools("paper_agents", "AGENT_TOOLS"),
-    ],
+    tools=[*TOOLS, *MCP_TOOLS, *AGENT_TOOLS],
     skills_paths=SKILLS_PATH,
     auto_approval_rules=[SkillsProvider.read_only_tools_auto_approval_rule],
     # Keep the chat history in the session, not on the Azure resource: a stored response can only be

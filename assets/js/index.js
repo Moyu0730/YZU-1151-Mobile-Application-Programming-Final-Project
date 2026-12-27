@@ -74,7 +74,7 @@ function renderChecks(checks) {
   }));
 }
 
-// The backend explains a refusal in "detail" (for example, the pipeline is not merged yet).
+// The backend explains a refusal in "detail" (for example, another paper is still being generated).
 async function failure(response, action) {
   const detail = await response.json().then((body) => body.detail, () => null);
   return `${action} (HTTP ${response.status})${typeof detail === "string" ? `: ${detail}` : ""}`;

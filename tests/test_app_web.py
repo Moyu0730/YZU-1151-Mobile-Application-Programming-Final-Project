@@ -84,7 +84,7 @@ def test_full_run_streams_events_and_serves_files(backend: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_rejects_bad_requests(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_rejects_bad_requests(backend: Path) -> None:
     async def scenario() -> None:
         transport = httpx.ASGITransport(app=app_web.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -92,7 +92,5 @@ def test_rejects_bad_requests(backend: Path, monkeypatch: pytest.MonkeyPatch) ->
             text_file = {"figure": ("a.txt", b"hi", "text/plain")}
             assert (await client.post("/api/papers", data={"topic": "x"}, files=text_file)).status_code == 415
             assert (await client.get("/api/papers/nope/events")).status_code == 404
-            monkeypatch.setattr(app_web, "find_pipeline", lambda: None)
-            assert (await client.post("/api/papers", data={"topic": "x"})).status_code == 503
 
     asyncio.run(scenario())

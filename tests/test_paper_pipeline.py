@@ -112,7 +112,6 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
 
     async def run() -> None:
         pipeline = find_pipeline()
-        assert pipeline is not None
         backend = Run()
         paper = Paper(topic="Clouds", figures=[UPLOADED])
         task = asyncio.create_task(drive(backend, pipeline, paper))
