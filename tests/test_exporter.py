@@ -228,7 +228,7 @@ def test_shrinks_a_tall_figure_to_fit_the_page(paper: Paper, tmp_path: Path) -> 
     Image.new("RGB", (100, 500)).save(paper.figures[0].path)
     shape = Document(export_paper(paper, str(tmp_path / "out"))[0]).inline_shapes[0]
     assert shape.height == Cm(9)
-    assert shape.width == pytest.approx(Cm(2.4), abs=1000), "the proportions are kept"
+    assert shape.width == pytest.approx(Cm(1.8), abs=1000), "the proportions are kept"
 
 
 @pytest.mark.usefixtures("fake_pdf")
