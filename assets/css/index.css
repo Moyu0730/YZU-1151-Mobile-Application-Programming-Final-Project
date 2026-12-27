@@ -322,9 +322,13 @@ textarea:focus, select:focus { border-color: var(--run); }
 .sheet .indent { text-indent: 4mm; }
 .sheet, .section-text { sub, sup { line-height: 0; } }
 #paper, .section-text { counter-reset: equation; }
-.equation { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 4pt 0; }
+.equation { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; margin: 4pt 0; }
 .equation::after { counter-increment: equation; content: "(" counter(equation) ")"; justify-self: end; }
-.equation math { grid-column: 2; font-family: "Times New Roman", var(--serif); }
+/* A math font places the indices, lines and roots (Times New Roman has no data for that); the letters stay Times. */
+.equation math { grid-column: 2; font-family: "Cambria Math", "STIX Two Math", math; }
+.equation :is(mi, mn, mo) { font-family: "Times New Roman", var(--serif); }
+.equation mfrac > * { math-depth: 0; }  /* full size in a fraction, as in Word */
+.equation msqrt > * { padding-top: 0.15em; }  /* keeps a power off the line of the root */
 .equation mi { font-style: italic; text-transform: none; }
 .sheet .continues { text-align-last: justify; }  /* its last line goes on in the next column */
 .front { border-bottom: 1px solid var(--ink); padding-bottom: 10pt; margin-bottom: 8pt; }
