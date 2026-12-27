@@ -4,7 +4,6 @@ import contextlib
 import re
 import shutil
 import subprocess
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +47,7 @@ TEXT_COLOR = RGBColor(0, 0, 0)
 INDENT_NONE = Cm(0)
 INDENT = Cm(0.4)
 COLUMN_GAP = Cm(0.6)
+MAX_NAME_LENGTH = 120  # as the topic box; keeps the path within the limit of Windows
 MAX_FIGURE_HEIGHT = Cm(9)  # a figure that does not fit moves to the next column and leaves its height empty
 NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
@@ -441,6 +441,19 @@ def convert_to_pdf(docx_path: Path, pdf_path: Path) -> None:
         raise RuntimeError("PDF export failed")
 
 
+def file_name(topic: str, folder: Path) -> str:
+    """The topic as a file name without its extension; a topic exported before gets a number, like "Cats (2)"."""
+    name = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", topic).split())[:MAX_NAME_LENGTH].strip(" .")
+    # Windows reserves these names, whatever the extension.
+    if not name or re.match(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\.|$)", name):
+        name = f"paper {name}".strip()
+    candidate, number = name, 1
+    while any((folder / f"{candidate}{suffix}").exists() for suffix in (".docx", ".pdf")):
+        number += 1
+        candidate = f"{name} ({number})"
+    return candidate
+
+
 def export_paper(paper: Paper, out_dir: str = "output") -> tuple[str, str]:
     """Check the paper, then write Word and PDF files; return (docx path, pdf path)."""
     errors = check_paper(paper)
@@ -448,8 +461,8 @@ def export_paper(paper: Paper, out_dir: str = "output") -> tuple[str, str]:
         raise ValueError("Export blocked: " + "; ".join(errors))
     folder = Path(out_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    docx_path = folder / f"paper_{datetime.now():%Y%m%d_%H%M%S_%f}.docx"
-    pdf_path = docx_path.with_suffix(".pdf")
+    name = file_name(paper.topic, folder)
+    docx_path, pdf_path = folder / f"{name}.docx", folder / f"{name}.pdf"
     build_document(paper).save(str(docx_path))
     convert_to_pdf(docx_path, pdf_path)
     return str(docx_path), str(pdf_path)

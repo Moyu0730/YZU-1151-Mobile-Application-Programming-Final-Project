@@ -70,8 +70,10 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     if section in ("method", "results") and paper.figures:
         prompt += (
             "\nRefer to every one of these figures by its label, where the text needs it, and mention them for the "
-            "first time in number order. Make each one support a point: what it shows and what that means for the "
-            "study, not a list of its shapes. Take facts and numbers only from its description:"
+            "first time in number order. Introduce one figure per paragraph, two at most, and spread them over the "
+            "section, because each is printed right after the paragraph that introduces it. Make each one support a "
+            "point: what it shows and what that means for the study, not a list of its shapes. Take facts and numbers "
+            "only from its description:"
             f"\n{figure_notes(paper, section)}"
         )
     if section == "conclusion" and paper.figures:

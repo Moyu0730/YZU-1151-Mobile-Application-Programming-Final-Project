@@ -89,6 +89,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert (upload_line in prompt) == (self.name in ("method", "conclusion"))
             chart_line = "- Figure 4, Mean Scores: Control 50.00, Treatment 60.00"
             assert (chart_line in prompt) == (self.name in ("results", "conclusion"))
+            assert ("one figure per paragraph, two at most" in prompt) == (self.name in ("method", "results"))
             assert ("in this order: 1. Plant clouds 2. Water them" in prompt) == (self.name == "method")
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):

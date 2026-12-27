@@ -291,3 +291,26 @@ def test_prints_a_figure_after_the_paragraph_that_mentions_it(paper: Paper, tmp_
 def test_statistical_symbols_without_a_sign_are_italic() -> None:
     text = "Bars show one SD (n per group). Cohen\u2019s d was large, p \u2264 .05, the p value held; a lone d is text."
     assert [match.group() for match in exporter.STAT_SYMBOL.finditer(text)] == ["SD", "n", "d", "p", "p"]
+
+
+@pytest.mark.parametrize(
+    ("topic", "name"),
+    [
+        ("Why cats sit on warm laptops", "Why cats sit on warm laptops"),
+        ('Cats: "why/how"?  v1.5 ...', "Cats why how v1.5"),
+        ("\u8c93\u8207\u7b46\u96fb", "\u8c93\u8207\u7b46\u96fb"),
+        ("con", "paper con"),
+        ("???", "paper"),
+    ],
+)
+def test_file_name(topic: str, name: str, tmp_path: Path) -> None:
+    assert exporter.file_name(topic, tmp_path) == name
+    (tmp_path / f"{name}.pdf").touch()
+    assert exporter.file_name(topic, tmp_path) == f"{name} (2)"
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_files_are_named_after_the_topic(paper: Paper, tmp_path: Path) -> None:
+    first, second = export_paper(paper, str(tmp_path / "out")), export_paper(paper, str(tmp_path / "out"))
+    assert [Path(path).name for path in first] == [f"{paper.topic}.docx", f"{paper.topic}.pdf"]
+    assert [Path(path).name for path in second] == [f"{paper.topic} (2).docx", f"{paper.topic} (2).pdf"]
