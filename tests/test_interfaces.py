@@ -60,7 +60,7 @@ def test_metadata_writer() -> None:
 
 def test_agents_keep_history_local() -> None:
     module = importlib.import_module("paper_agents")
-    for agent in [*module.WRITERS.values(), *module.REVIEWERS, module.METADATA_WRITER]:
+    for agent in [*module.WRITERS.values(), *module.REVIEWERS, module.METADATA_WRITER, module.FIGURE_READER]:
         assert agent.default_options.get("store") is False, f"{agent.name}: README Development Rule 11"
 
 

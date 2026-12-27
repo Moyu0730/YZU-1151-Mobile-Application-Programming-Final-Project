@@ -40,9 +40,10 @@ This paper is fictional by design. The topic is absurd, the prior work is invent
 - A p value that does not match the reported test (for example a large effect with a non-significant p, or a tiny sample with an impossibly small p).
 - Percentages that do not sum to 100 where they must, or a mean outside the range of the reported data.
 - A standard deviation that is impossible for the reported scale (for example larger than the whole range of possible scores).
-- "p < .05" claimed without any statistical test reported.
+- "p<.05" claimed without any statistical test reported.
+- A score or statistic whose calculation is described only in words, or an equation with a symbol that is never defined. Lines between `$$` signs are printed as numbered equations.
 - A result reported to more precision than the measurement allows (for example three decimals from a whole-number rating scale).
-- Statistics formatting that breaks the README "Paper Format" rules: symbols not in italics (`p`, `t`, `F`, `M`, `SD`, `n`), a leading zero on a value that cannot exceed 1 (write `p < .05`, not `p < 0.05`), or a p value given as an inequality when the exact value is known.
+- Statistics formatting that breaks the README "Paper Format" rules: symbols not in italics (`p`, `t`, `F`, `M`, `SD`, `n`), a leading zero on a value that cannot exceed 1 (write `p<.05`, not `p<0.05`), spaces around the signs, or a p value given as an inequality when the exact value is known.
 - How to report it: quote the numbers, show the arithmetic or the comparison, and say what a consistent version would look like.
 
 ## 5. Real researchers and real journals (forbidden)
@@ -64,5 +65,5 @@ This paper is fictional by design. The topic is absurd, the prior work is invent
 ## 7. How to use this skill
 
 - Writers: run this checklist on your own section before returning it. A section that passes this skill is still fiction; it is fiction that holds together.
-- Reviewers: report each finding as one item: the quoted line, the rule it breaks, and the fix. Do not rewrite the section; the advisor sends it back (at most `MAX_RETRY` = 2 times per section) and the writer fixes it.
+- Reviewers: report each finding as one item: the quoted line, the rule it breaks, and the fix. Do not rewrite the section; the advisor sends it back (at most `MAX_RETRY` = 2 times for the whole paper) and the writer fixes it.
 - Do not flag fiction itself. If the only objection to a passage is "this did not really happen", it is not a finding: the paper is fictional by design.

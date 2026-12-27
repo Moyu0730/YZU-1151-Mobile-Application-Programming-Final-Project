@@ -16,6 +16,8 @@ from core.paper import (
     Table,
     figure_label,
     keywords_line,
+    mentioned,
+    place_after,
     table_label,
 )
 
@@ -75,8 +77,8 @@ def test_from_dict_rejects_unknown_field() -> None:
 
 def test_body_sections_have_headings_in_order() -> None:
     assert set(BODY_SECTIONS) <= set(SECTIONS)
-    # The introduction has no heading: APA repeats the title above it.
-    assert list(HEADINGS) == ["abstract", *BODY_SECTIONS[1:], "references"]
+    assert list(HEADINGS) == ["abstract", *BODY_SECTIONS, "references"]
+    assert [HEADINGS[name][:3] for name in BODY_SECTIONS] == ["1. ", "2. ", "3. ", "4. ", "5. "]
 
 
 def test_format_lines() -> None:
@@ -85,10 +87,31 @@ def test_format_lines() -> None:
     assert table_label(2) == "Table 2"
 
 
+@pytest.mark.parametrize(
+    ("text", "numbers"),
+    [
+        ("Figure 2 and Figure 12 agree (Figure 4).", {2, 4, 12}),
+        ("Figures 3, 4, and 6 differ from Figures 8\u201310.", {3, 4, 6, 8, 9, 10}),
+        ("Table 1 lists 30 cats; no figure is named.", set()),
+    ],
+)
+def test_mentioned(text: str, numbers: set[int]) -> None:
+    assert mentioned(text, "Figure") == numbers
+
+
+def test_figures_follow_the_paragraph_that_mentions_them() -> None:
+    lines = ["Intro.", "Figure 4 shows more than Figure 3.", "See Figure 6.", "See Figure 5.", "End."]
+    assert place_after(lines, "Figure", [3, 4, 5, 6, 7]) == [[], [3, 4], [], [5, 6], [7]]
+    assert place_after(["Nothing named."], "Figure", [1, 2]) == [[1, 2]]
+    assert place_after([], "Figure", [1]) == []
+    lines = ["Figure 1 leads to", "$$a=b$$", "where a is b.", "The end."]  # never between an equation and its text
+    assert place_after(lines, "Figure", [1]) == [[], [], [1], []]
+
+
 def test_web_preview_prints_the_same_strings() -> None:
     script = INDEX_JS.read_text(encoding="utf-8")
     shared = [WATERMARK, *HEADINGS.values(), paper_format.KEYWORDS_LABEL, paper_format.LIST_SEPARATOR]
-    shared += [paper_format.FIGURE_LABEL, paper_format.TABLE_LABEL]
+    shared += [paper_format.FIGURE_LABEL, paper_format.TABLE_LABEL, paper_format.CAPITALS]
     for text in shared:
         assert json.dumps(text) in script, f"assets/js/index.js is missing {json.dumps(text)} from core/paper.py"
     assert f"const BODY_SECTIONS = {json.dumps(list(BODY_SECTIONS))};" in script
@@ -100,6 +123,7 @@ def test_web_preview_prints_the_same_strings() -> None:
         ("Illustration Of A Cat Resting On A Laptop", "Illustration of a Cat Resting on a Laptop"),
         ("the warmth of keyboards: a review", "The Warmth of Keyboards: A Review"),
         ("Why Cats Sit", "Why Cats Sit"),
+        ('cats and "warm" laptops (indoors)', 'Cats and "Warm" Laptops (Indoors)'),
         ("laptop-seeking cats and the iPhone", "Laptop-Seeking Cats and the iPhone"),
     ],
 )

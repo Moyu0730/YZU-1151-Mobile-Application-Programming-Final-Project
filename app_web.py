@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -15,15 +16,21 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from core.errors import explain
 from core.main_agent import ROOT
 from core.paper import Figure, Paper
 from core.progress import listener
+from tools.exporter import topic_name
+from tools.image_input import fit_upload
 from workflows import WORKFLOWS
+
+logger = logging.getLogger(__name__)
 
 OUTPUT = ROOT / "output"
 PIPELINE_NAME = "paper_pipeline"
 MAX_TOPIC_LENGTH = 120  # same as the topic box in index.html
 MAX_FIGURE_BYTES = 10 * 1024 * 1024
+MAX_FIGURES = 5  # same as assets/js/index.js
 FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 
 
@@ -31,6 +38,7 @@ FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif
 class Run:
     """One paper being generated: its event queue for the page and the advisor answers it waits for."""
 
+    topic: str = ""
     events: asyncio.Queue[tuple[str, dict[str, Any]]] = field(default_factory=asyncio.Queue)
     answers: asyncio.Queue[dict[str, Any]] = field(default_factory=asyncio.Queue)
     pending: set[str] = field(default_factory=set)
@@ -78,12 +86,16 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
                 responses[answer.pop("request_id")] = answer
             stream = pipeline.run(responses=responses, stream=True)
         if not run.files:
-            raise RuntimeError("The pipeline finished without exporting the paper")
+            raise RuntimeError("The Word and PDF files were not made\nGenerate the paper again.")
         run.send("done", {})
     except Exception as error:
-        run.send("failed", {"message": str(error) or type(error).__name__})
+        logger.exception("The run failed")
+        run.send("failed", {"message": explain(error), "detail": str(error) or type(error).__name__})
     except asyncio.CancelledError:  # not an Exception: without this the page would wait forever
-        run.send("failed", {"message": "The run was cancelled"})
+        run.send(
+            "failed",
+            {"message": "The run was cancelled\nThe program was stopped.\nGenerate the paper again."},
+        )
         raise
     finally:
         run.finished = True
@@ -91,7 +103,9 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
 
 def get_run(paper_id: str) -> Run:
     if paper_id not in runs:
-        raise HTTPException(404, "Unknown paper id")
+        raise HTTPException(
+            404, "This paper is no longer known\nThe program was probably restarted.\nGenerate the paper again."
+        )
     return runs[paper_id]
 
 
@@ -109,35 +123,49 @@ async def index() -> FileResponse:
 
 @app.post("/api/papers")
 async def create_paper(
-    topic: Annotated[str, Form()], figure: Annotated[UploadFile | None, File()] = None
+    topic: Annotated[str, Form()], figure: Annotated[list[UploadFile] | None, File()] = None
 ) -> dict[str, str]:
     topic = topic.strip()
     if not topic or len(topic) > MAX_TOPIC_LENGTH:
         raise HTTPException(422, f"The topic must be 1 to {MAX_TOPIC_LENGTH} characters")
     # shortcut: one paper at a time because WORKFLOWS holds one built pipeline; build one per paper if needed
     if any(not run.finished for run in runs.values()):
-        raise HTTPException(409, "Another paper is still being generated")
+        raise HTTPException(409, "Another paper is still being generated\nWait until it is finished, then try again.")
     pipeline = find_pipeline()
 
     paper_id = uuid.uuid4().hex
     paper = Paper(topic=topic)
-    if figure is not None and figure.filename:
-        suffix = FIGURE_SUFFIXES.get(figure.content_type or "")
+    uploads = [upload for upload in figure or [] if upload.filename]
+    if len(uploads) > MAX_FIGURES:
+        raise HTTPException(422, f"At most {MAX_FIGURES} figures can be uploaded")
+    images: dict[Path, bytes] = {}  # written only after every figure is accepted
+    for number, upload in enumerate(uploads, start=1):
+        suffix = FIGURE_SUFFIXES.get(upload.content_type or "")
         if suffix is None:
-            raise HTTPException(415, "The figure must be a PNG, JPEG, GIF or WebP image")
-        data = await figure.read(MAX_FIGURE_BYTES + 1)
+            raise HTTPException(
+                415,
+                f"{upload.filename} is not a supported image\nRemove it, or save it as PNG, JPEG, GIF or WebP.",
+            )
+        data = await upload.read(MAX_FIGURE_BYTES + 1)
         if len(data) > MAX_FIGURE_BYTES:
-            raise HTTPException(413, "The figure must be at most 10 MB")
-        path = OUTPUT / paper_id / f"figure{suffix}"
-        path.parent.mkdir(parents=True)
+            raise HTTPException(
+                413, f"{upload.filename} is larger than 10 MB\nSave it in a smaller size, then add it again."
+            )
+        try:
+            data = await asyncio.to_thread(fit_upload, data, upload.filename or "The image")
+        except ValueError as error:
+            raise HTTPException(415, str(error)) from error
+        images[OUTPUT / paper_id / f"figure_{number}{suffix}"] = data
+    for path, data in images.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         paper.figures.append(Figure(caption="", path=path.relative_to(ROOT).as_posix()))
 
-    runs[paper_id] = run = Run()
+    runs[paper_id] = run = Run(topic)
     task = asyncio.create_task(drive(run, pipeline, paper))
     tasks.add(task)
     task.add_done_callback(tasks.discard)
-    return {"id": paper_id}
+    return {"id": paper_id, "name": topic_name(topic)}
 
 
 @app.get("/api/papers/{paper_id}/events")
@@ -158,7 +186,10 @@ async def events(paper_id: str) -> StreamingResponse:
 async def respond(paper_id: str, decision: Decision) -> dict[str, bool]:
     run = get_run(paper_id)
     if decision.request_id not in run.pending:
-        raise HTTPException(409, "This request is not waiting for an answer")
+        raise HTTPException(
+            409,
+            "This review is closed\nIt was answered already, or its run ended.\nGo on, or generate a new paper.",
+        )
     run.pending.discard(decision.request_id)  # a second answer to the same request gets 409
     run.answers.put_nowait(decision.model_dump())
     return {"ok": True}
@@ -166,10 +197,14 @@ async def respond(paper_id: str, decision: Decision) -> dict[str, bool]:
 
 @app.get("/api/papers/{paper_id}/download")
 def download(paper_id: str, format: Literal["docx", "pdf"]) -> FileResponse:
-    path = get_run(paper_id).files.get(format)
+    run = get_run(paper_id)
+    path = run.files.get(format)
     if path is None or not Path(path).is_file():
-        raise HTTPException(404, "The paper has not been exported yet")
-    return FileResponse(path, filename=f"paper.{format}")
+        raise HTTPException(
+            404,
+            "This paper is not in the output folder\nNewer papers have replaced it.\nGenerate the paper again.",
+        )
+    return FileResponse(path, filename=topic_name(run.topic) + Path(path).suffix)  # without the number of output/
 
 
 if __name__ == "__main__":

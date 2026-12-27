@@ -11,7 +11,7 @@ class FakeJournal(TypedDict):
 
 @mcp.tool
 def list_fake_journals() -> list[FakeJournal]:
-    """Return fictional journals and their invented authors in APA 7 reference format."""
+    """Return fictional journals and their invented authors as Surname, Initial."""
     return [
         {"journal": "Journal of Lunar Toast", "authors": ["Wafflequark, Q.", "Crumborbit, L."]},
         {"journal": "Review of Elastic Tuesdays", "authors": ["Teacupnova, T."]},

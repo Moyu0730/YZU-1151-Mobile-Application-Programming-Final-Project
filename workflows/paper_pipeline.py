@@ -3,19 +3,23 @@
 import asyncio
 import contextvars
 import json
+import re
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any, cast
 
-from agent_framework import RunContext, step, workflow
+from agent_framework import Content, Message, RunContext, step, workflow
 
-from core.paper import Paper, Table, figure_label, table_label, title_case
+from core import equation
+from core.paper import CAPITALS, Figure, Paper, Table, figure_label, table_label, title_case
 from core.progress import report
-from paper_agents import METADATA_WRITER, REVIEWERS, WRITERS
-from tools.chart import draw_chart, draw_flowchart
+from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, WRITERS
+from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
 from tools.checker import check_paper
-from tools.exporter import export_paper
+from tools.citation import CITATION, format_reference
+from tools.exporter import capitals, export_paper
 from tools.fake_data import generate_fake_data
+from tools.image_input import load_image
 from workflows.outline_flow import outline_flow
 from workflows.review_flow import REVIEWER_NAMES, review_flow
 from workflows.writing_flow import writing_flow
@@ -24,14 +28,39 @@ from workflows.writing_flow import writing_flow
 SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "results": 350, "conclusion": 250}
 
 
-def figure_labels(paper: Paper, section: str) -> str:
-    """The labels of the figures printed after `section`, numbered in the order of the whole paper."""
-    numbers = [number for number, figure in enumerate(paper.figures, start=1) if figure.section == section]
-    return " and ".join(figure_label(number) for number in numbers)
+EQUATION_NOTES = (
+    "\nPrint two equations, each on a line of its own between $$ signs, right after the sentence that introduces it. "
+    "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
+    "100. Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
+    "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
+    "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, only () "
+    "to group, no LaTeX commands, no words and no spaces, such as $$S=100*(w_1*a/A+w_2*b/B)$$. Define every "
+    "symbol in the text after its equation, each between single $ signs, such as $M_T$. "
+    "Do not repeat a formula in words."
+)
+
+
+def figure_notes(paper: Paper, section: str) -> str:
+    """What the figures printed after `section` show, numbered in the order of the whole paper."""
+    return "\n".join(
+        f"- {figure_label(number)}, {figure.caption}: {figure.description}"
+        for number, figure in enumerate(paper.figures, start=1)
+        if figure.section == section
+    )
+
+
+def parse_reply(response: Any) -> Any:
+    """Read an agent's JSON reply; an invalid one raises, so the run fails with the reason."""
+    return json.loads(str(response.text).strip().removeprefix("```json").removesuffix("```"))
 
 
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     """Use the same writer for the initial draft and advisor revisions."""
+    lines = [line.strip() for line in feedback.splitlines()]
+    in_capitals = CAPITALS in lines
+    feedback = "\n".join(line for line in lines if line != CAPITALS).strip()
+    if in_capitals and not feedback:  # nothing for a writer to do
+        return capitals(getattr(paper, section))
     agent = WRITERS[section]
     prompt = f"Write only the {section} in English."
     if section in SECTION_WORDS:
@@ -39,44 +68,108 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     if section == "method" and paper.tables:
         rows = paper.tables[0].rows
         groups = " and ".join(row[0] for row in rows)
-        prompt += f"\nThe study compares two independent groups, {groups}, with n = {rows[0][1]} in each group."
+        prompt += f"\nThe study compares two independent groups, {groups}, with n={rows[0][1]} in each group."
+    if section == "method":
+        prompt += EQUATION_NOTES
     if section == "method" and paper.measure:
         prompt += f"\nThe outcome is the {paper.measure}: define how it is scored from the observations."
     if section == "method" and paper.method_steps:
         steps = " ".join(f"{number}. {step}" for number, step in enumerate(paper.method_steps, start=1))
-        prompt += f"\nDescribe these steps in this order and refer to {figure_labels(paper, 'method')}: {steps}"
+        prompt += f"\nDescribe these steps in this order: {steps}"
     if section == "results":
         prompt += (
             f"\nReport exactly these statistics as plain text (the exporter sets the italics): {paper.statistics}"
-            f"\nRefer to {table_label(1)} and {figure_labels(paper, 'results')}."
+            f"\nRefer to {table_label(1)}."
+        )
+    if section in ("title", "outline") and paper.figures:  # only the uploads exist before the metadata
+        prompt += (
+            "\nThe paper prints the images described in its figures. Build the study around the topic so that "
+            "what they show has a clear part in it."
+        )
+    if section == "outline" and paper.figures:
+        prompt += " Name the point each image supports, in the section given for it."
+    if section in ("method", "results") and paper.figures:
+        prompt += (
+            "\nRefer to every one of these figures by its label, where the text needs it, and mention them for the "
+            "first time in number order. Introduce one figure per paragraph, two at most, and spread them over the "
+            "section, because each is printed right after the paragraph that introduces it. Make each one support a "
+            "point: what it shows and what that means for the study, not a list of its shapes. Take facts and numbers "
+            "only from its description:"
+            f"\n{figure_notes(paper, section)}"
+        )
+    if section == "conclusion" and paper.figures:
+        prompt += (
+            "\nTie the discussion to the two or three of these figures that support it best, by label; do not list "
+            "them all:"
+            f"\n{figure_notes(paper, 'method')}\n{figure_notes(paper, 'results')}"
         )
     if section == "results" and paper.measure:
         prompt += f"\nThe Mean and SD in {table_label(1)} are of the {paper.measure}; name it when you report them."
     if section == "related_work":
         prompt += "\nCite every reference of the paper at least once."
-    if paper.references:
-        prompt += (
-            "\nCite only the references of the paper, in APA form: "
-            "(Surname, Year), (Surname & Surname, Year) or (Surname et al., Year)."
+    if section == "abstract":
+        prompt += "\nCite nothing in the abstract."
+    elif paper.references:
+        listed = "\n".join(
+            f"[{number}] {format_reference(reference).replace('*', '')}"
+            for number, reference in enumerate(paper.references, start=1)
         )
+        prompt += (
+            "\nCite only the references of the paper, in IEEE form: the number in square brackets before the "
+            "punctuation, such as [2] or [2, 5]. Never write a year with it; to name the authors, write "
+            "Surname and Surname [2], or Surname et al. [2] for three or more. Use square brackets for nothing else."
+            f"\n{listed}"
+        )
+    prompt += "\nWrite statistics without spaces around the signs, such as M=5.21 and p<.001."
     prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
     if feedback:
         prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
     response = await agent.run(prompt)
-    text = str(response.text).strip()
+    # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
+    text = re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(str(response.text)))
+    if section == "abstract":  # printed as one paragraph
+        text = " ".join(re.sub(rf"\s*{CITATION.pattern}", "", text).split())
+    if in_capitals:
+        return capitals(text)
     return title_case(text) if section == "title" else text
 
 
+@step
+async def read_figures(paper: Paper, ctx: RunContext) -> Paper:
+    """Give every uploaded image a caption, a part in the study and a section, before the title is written."""
+    if not paper.figures:
+        return paper
+    await report(ctx, "stage", {"stage": "outline", "state": "running"})
+    await report(ctx, "agent", {"agent": "title", "state": "running"})  # the page has no row for this agent
+    agent = FIGURE_READER
+    images = [await asyncio.to_thread(load_image, figure.path) for figure in paper.figures]
+    prompt = f"Topic: {paper.topic}\nNumber of images: {len(images)}"
+    contents = [Content.from_text(prompt), *(Content.from_data(data, media_type) for data, media_type in images)]
+    reply = parse_reply(await agent.run(Message("user", contents)))
+    if len(reply["figures"]) != len(paper.figures):
+        raise ValueError("The AI did not describe every image\nGenerate the paper again.")
+    figures = [
+        Figure(
+            title_case(item["caption"]),
+            figure.path,
+            "method" if item["section"] == "method" else "results",
+            item["description"],
+        )
+        for figure, item in zip(paper.figures, reply["figures"], strict=True)
+    ]
+    return replace(paper, figures=figures)
+
+
 async def fill_metadata(paper: Paper) -> Paper:
-    """Add the fake table, the metadata writer's fields, the Method flowchart (Figure 1) and the chart (Figure 2)."""
+    """Add the fake table, the metadata writer's fields and the drawn figures: two for the Method, three for Results."""
     fake_data = cast(Callable[..., dict[str, Any]], generate_fake_data.func)  # the plain function under @tool
     data = fake_data()
     table = Table(data["caption"], data["headers"], data["rows"])
     paper = Paper.from_dict({**paper.to_dict(), "tables": [asdict(table)], "statistics": data["statistics"]})
     agent = METADATA_WRITER
     prompt = (
-        "Write the authors, keywords, references, measure, method steps and figure captions of the paper"
-        " as one JSON object."
+        "Write the authors, keywords, references, measure and method steps of the paper as one JSON object."
+        "\nName no figure or table by its number in the method steps: the numbers are not final yet."
         f"\nPaper: {json.dumps(paper.to_dict())}"
     )
 
@@ -87,12 +180,14 @@ async def fill_metadata(paper: Paper) -> Paper:
     # The workflow tracks every task started in its context and cancels them at the advisor pause; the MCP
     # client's background tasks would be among them and take the whole run down. An empty context avoids that.
     response = await asyncio.create_task(ask(), context=contextvars.Context())
-    # An invalid reply raises here, so the run fails with the reason.
-    reply = json.loads(str(response.text).strip().removeprefix("```json").removesuffix("```"))
-    captions = zip(paper.figures, reply["figure_captions"], strict=True)
-    uploaded = [{**asdict(figure), "caption": title_case(caption)} for figure, caption in captions]
-    flowchart = await asyncio.to_thread(draw_flowchart, reply["method_steps"])
-    chart = await asyncio.to_thread(draw_chart, table)
+    reply = parse_reply(response)
+    drawn = [
+        await asyncio.to_thread(draw_flowchart, reply["method_steps"]),
+        await asyncio.to_thread(draw_allocation, table, reply["measure"]),
+        await asyncio.to_thread(draw_chart, table),
+        await asyncio.to_thread(draw_distribution, data["values"]),
+        await asyncio.to_thread(draw_cumulative, data["values"]),
+    ]
     return Paper.from_dict(
         {
             **paper.to_dict(),
@@ -101,7 +196,8 @@ async def fill_metadata(paper: Paper) -> Paper:
             "references": reply["references"],
             "measure": reply["measure"],
             "method_steps": reply["method_steps"],
-            "figures": [asdict(flowchart), asdict(chart), *uploaded],
+            # Method figures first, so the numbers follow the reading order; the uploads close their section.
+            "figures": [asdict(figure) for figure in sorted([*drawn, *paper.figures], key=lambda f: f.section)],
         }
     )
 
@@ -112,7 +208,9 @@ async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
     response = await agent.run(
         "Review the paper in English, as plain text without markdown (the page shows it as is). "
         "Its journals, authors and data are invented on purpose: judge it as if they were real "
-        "and never ask for real sources. Start with a short verdict on the first line, "
+        "and never ask for real sources. Lines between $$ signs are printed as numbered equations; "
+        "use no $ signs in your reply. Citations such as [2] count through its list of references. "
+        "Start with a short verdict on the first line, "
         f"then give your comments on the following lines.\nPaper: {json.dumps(paper.to_dict())}"
     )
     verdict, _, comments = str(response.text).strip().partition("\n")
@@ -124,11 +222,13 @@ async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str
     await report(ctx, "stage", {"stage": "export", "state": "running"})
     await report(ctx, "agent", {"agent": "checker", "state": "running"})
     errors = await asyncio.to_thread(check_paper, paper)
-    checks = [{"label": error, "ok": False} for error in errors] or [{"label": "Paper format", "ok": True}]
+    checks = [{"label": error, "ok": False} for error in errors] or [{"label": "Paper Formatted", "ok": True}]
     await report(ctx, "checks", {"checks": checks})
     await report(ctx, "agent", {"agent": "checker", "state": "done"})
     if errors:
-        raise ValueError("\n".join(errors))
+        raise ValueError(
+            "\n".join(("The paper breaks the format rules, so no file was made", *errors, "Generate the paper again."))
+        )
 
     await report(ctx, "agent", {"agent": "exporter", "state": "running"})
     paths = await asyncio.to_thread(export_paper, paper)
@@ -139,6 +239,7 @@ async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str
 
 @workflow(name="paper_pipeline")
 async def paper_pipeline(paper: Paper, ctx: RunContext) -> tuple[str, str]:
+    paper = await read_figures(paper)
     approved_outline = await outline_flow(paper, write_section, ctx)
     draft = await writing_flow(approved_outline, write_section, fill_metadata)
     approved_paper = await review_flow(draft, review_paper, write_section)

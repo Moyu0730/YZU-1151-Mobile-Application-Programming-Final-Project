@@ -9,6 +9,7 @@ from agent_framework import RunContext, step
 
 from core.paper import BODY_SECTIONS, MAX_RETRY, Paper
 from core.progress import report
+from tools.citation import number_citations
 
 REVIEWER_NAMES = ("strict", "savage", "off_topic")
 REVISABLE_SECTIONS = (*BODY_SECTIONS, "abstract")
@@ -62,7 +63,7 @@ async def rewrite_section(
 
 
 async def review_flow(paper: Paper, reviewer: Reviewer, writer: RevisionWriter) -> Paper:
-    """Return the approved draft with the latest comments and per-section retry counts."""
+    """Return the approved draft with the latest comments and retry counts."""
     draft = deepcopy(paper)
     round_number = 0
     while True:
@@ -78,10 +79,11 @@ async def review_flow(paper: Paper, reviewer: Reviewer, writer: RevisionWriter) 
         section = answer.get("section")
         if answer["action"] != "redo" or section not in REVISABLE_SECTIONS:
             raise ValueError("Expected approval or a request to revise a paper section.")
+        if sum(draft.retries.values()) >= MAX_RETRY:
+            raise ValueError("Retry limit reached.")
         attempt = draft.retries.get(section, 0) + 1
-        if attempt > MAX_RETRY:
-            raise ValueError(f"Retry limit reached for {section}.")
         draft.retries[section] = attempt
         text = await rewrite_section(section, attempt, draft, writer, answer.get("feedback") or "")
         setattr(draft, section, text)
+        draft = number_citations(draft)
         round_number += 1

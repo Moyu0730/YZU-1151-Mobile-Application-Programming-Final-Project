@@ -1,4 +1,4 @@
-"""Fabricate a two-group experiment whose result is always significant (p < .05)."""
+"""Fabricate a two-group experiment whose result is always significant (p<.05)."""
 
 import math
 import random
@@ -11,6 +11,7 @@ MIN_SIZE = 10
 MAX_SIZE = 200
 MAX_ATTEMPTS = 100
 ALPHA = 0.05
+MAX_SCORE = 100  # the writers define the measure as a 0-100 score, and the figures print the range
 
 
 def _beta_fraction(a: float, b: float, x: float) -> float:
@@ -54,15 +55,15 @@ def welch_test(first: list[float], second: list[float]) -> tuple[float, float, f
 
 def _format_p(p_value: float) -> str:
     if p_value < 0.001:
-        return "p < .001"
-    return f"p = {f'{p_value:.3f}'.removeprefix('0')}"
+        return "p<.001"
+    return f"p={f'{p_value:.3f}'.removeprefix('0')}"
 
 
 @tool(
     name="generate_fake_data",
     description=(
-        "Fabricate the results of a two-group experiment: a table (caption, headers, rows) and a Welch t-test "
-        "that is always significant at p < .05. All numbers are fictional."
+        "Fabricate the results of a two-group experiment: a table (caption, headers, rows), every score "
+        "and a Welch t-test that is always significant at p<.05. All numbers are fictional."
     ),
 )
 def generate_fake_data(
@@ -74,10 +75,10 @@ def generate_fake_data(
     for _ in range(MAX_ATTEMPTS):
         spread = rng.uniform(5, 15)
         base = rng.uniform(40, 80)
-        control = [rng.gauss(base, spread) for _ in range(size)]
-        treatment = [rng.gauss(base + rng.uniform(0.8, 1.5) * spread, spread) for _ in range(size)]
+        control = [round(rng.gauss(base, spread), 2) for _ in range(size)]
+        treatment = [round(rng.gauss(base + rng.uniform(0.8, 1.5) * spread, spread), 2) for _ in range(size)]
         t, df, p = welch_test(treatment, control)
-        if p < ALPHA:
+        if p < ALPHA and min(control + treatment) >= 0 and max(control + treatment) <= MAX_SCORE:
             break
     else:
         raise RuntimeError("Could not fabricate a significant result")
@@ -91,7 +92,8 @@ def generate_fake_data(
         "caption": f"Descriptive Statistics of the {control_name} and {treatment_name} Groups",
         "headers": ["Group", "n", "Mean", "SD"],
         "rows": rows,
-        "statistics": f"t({df:.1f}) = {t:.2f}, {_format_p(p)}, Cohen's d = {effect:.2f}",
-        "significance": "p < .05",
+        "values": {control_name: control, treatment_name: treatment},  # every score, for the figures
+        "statistics": f"t({df:.1f})={t:.2f}, {_format_p(p)}, Cohen's d={effect:.2f}",
+        "significance": "p<.05",
         "p_value": p,
     }
