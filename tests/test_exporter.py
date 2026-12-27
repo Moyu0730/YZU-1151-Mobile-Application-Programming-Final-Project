@@ -191,7 +191,7 @@ def test_flows_headings_and_justified_text_without_page_breaks(paper: Paper, tmp
 
 
 def printed(math: BaseOxmlElement) -> str:
-    return "".join(node.text for node in math.iter(qn("m:t"))).replace(exporter.HAIR_SPACE, "")
+    return "".join(node.text for node in math.iter(qn("m:t")))
 
 
 @pytest.mark.usefixtures("fake_pdf")
@@ -206,14 +206,15 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
 
     figure_caption = texts.index(f"{figure_label(1)}. A Cat Napping")
     assert paragraphs[figure_caption].runs[0].text == "Figure 1. "
-    assert paragraphs[figure_caption].runs[0].bold is True
-    assert not paragraphs[figure_caption].runs[1].bold
+    assert [run.italic for run in paragraphs[figure_caption].runs] == [True, False]
+    assert not any(run.bold for run in paragraphs[figure_caption].runs)
+    assert paragraphs[figure_caption].alignment == WD_ALIGN_PARAGRAPH.CENTER, "it fits on one line"
     assert "drawing" in paragraphs[figure_caption - 1]._element.xml, "the caption is below the figure"
     assert len(document.inline_shapes) == 1
     assert document.inline_shapes[0].width == pytest.approx(Cm(8.2), abs=Cm(0.05)), "one column wide"
 
     table_caption = paragraphs[texts.index(f"{table_label(1)}. Nap Metrics")]
-    assert table_caption._p.getnext() is document.tables[0]._tbl, "the caption is above the table"
+    assert table_caption._p.getprevious() is document.tables[0]._tbl, "the caption is below the table"
     assert len(document.tables) == 1
 
     table = document.tables[0]
@@ -224,8 +225,8 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
     assert table_borders.find(qn("w:left")).get(qn("w:val")) == "none"
     assert table_borders.find(qn("w:right")).get(qn("w:val")) == "none"
     assert table_borders.find(qn("w:insideV")).get(qn("w:val")) == "none"
-    header_italic = [cell.paragraphs[0].runs[0].italic for cell in table.rows[0].cells]
-    assert header_italic == [False, True, True, True]
+    header_symbols = [len(cell._tc.findall(f".//{qn('m:oMath')}")) for cell in table.rows[0].cells]
+    assert header_symbols == [0, 1, 1, 1]
 
     references_index = texts.index(HEADINGS["references"])
     reference_paragraphs = paragraphs[references_index + 1 :]
@@ -295,11 +296,15 @@ def test_prints_each_figure_after_its_section(paper: Paper, tmp_path: Path) -> N
 @pytest.mark.usefixtures("fake_pdf")
 def test_prints_a_figure_after_the_paragraph_that_mentions_it(paper: Paper, tmp_path: Path) -> None:
     paper.results = f"Figure 1 shows the naps.\nTable 1 agrees.\n{paper.results}"
-    texts = [item.text for item in Document(export_paper(paper, str(tmp_path / "out"))[0]).paragraphs]
+    paper.tables[0].caption = "Nap Metrics of the Cats That Agreed to Take Part in the Study"
+    paragraphs = Document(export_paper(paper, str(tmp_path / "out"))[0]).paragraphs
+    texts = [item.text for item in paragraphs]
 
     start = texts.index("Figure 1 shows the naps.")
     assert texts[start + 1 : start + 4] == ["", "Figure 1. A Cat Napping", "Table 1 agrees."]  # "" holds the image
-    assert texts[start + 4].startswith("Table 1. ")
+    assert texts[start + 4] == ""  # the space above the table
+    assert texts[start + 5].startswith("Table 1. ")
+    assert paragraphs[start + 5].alignment == WD_ALIGN_PARAGRAPH.JUSTIFY, "it takes two lines"
 
 
 @pytest.mark.usefixtures("fake_pdf")
@@ -391,4 +396,4 @@ def test_title_and_headings_are_not_hyphenated(paper: Paper, tmp_path: Path) -> 
 def test_table_rows_stay_together(paper: Paper, tmp_path: Path) -> None:
     table = Document(export_paper(paper, str(tmp_path / "out"))[0]).tables[0]
     kept = [all(cell.paragraphs[0].paragraph_format.keep_with_next for cell in row.cells) for row in table.rows]
-    assert kept == [True] * (len(table.rows) - 1) + [False]
+    assert kept == [True] * len(table.rows), "the last row stays with the caption"

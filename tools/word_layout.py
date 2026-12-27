@@ -46,15 +46,15 @@ class _Layout:
         self.floats = self._find_floats()
 
     def _find_floats(self) -> list[list[int]]:
-        """[start, end] of every figure (image, caption) and table (caption, grid, spacer), in reading order."""
+        """[start, end] of every figure (image, caption) and table (spacer, grid, caption), in reading order."""
         floats = []
         for shape in self.document.InlineShapes:
             image = shape.Range.Paragraphs(1)
             floats.append([image.Range.Start, image.Next().Range.End])
         for table in self.document.Tables:
-            caption = table.Range.Paragraphs(1).Previous()
-            after = self.document.Range(table.Range.End, table.Range.End).Paragraphs(1)
-            floats.append([caption.Range.Start, after.Range.End])
+            spacer = table.Range.Paragraphs(1).Previous()
+            caption = self.document.Range(table.Range.End, table.Range.End).Paragraphs(1)
+            floats.append([spacer.Range.Start, caption.Range.End])
         return sorted(floats)
 
     def place(self, offset: int) -> tuple[tuple[int, bool], float]:

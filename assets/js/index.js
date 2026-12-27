@@ -177,14 +177,23 @@ function renderUploads() {
 // ---------- Paper preview ----------
 // APA statistical symbols are italic; the pattern is explained in tools/exporter.py.
 const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)|\b[tF](?=[ -](?:tests?|statistics?)\b)|\bn(?= per group\b)/g;
+const STAT_VALUE = /((?:\([\d.,\s]+\))?)\s?([=<>\u2264\u2265])\s?([-\u2212]?[\d.,]*\d%?)/y;
 const STAT_HEADER = /^(p|t|F|r|d|n|N|M|SD)$/;
 
 function statText(parent, text) {
   let last = 0;
   for (const match of text.matchAll(STAT_SYMBOL)) {
-    const beforeSign = EQUATION_SIGNS.includes(text[match.index + match[0].length] ?? " ");
-    parent.append(text.slice(last, match.index), el("i", beforeSign ? "before-sign" : "", match[0]));
+    parent.append(text.slice(last, match.index));
     last = match.index + match[0].length;
+    const tree = ["row", ["name", match[0]]];
+    STAT_VALUE.lastIndex = last;
+    const value = STAT_VALUE.exec(text);  // M=5.2 or t(58)=4.12 is one equation
+    if (value) {
+      if (value[1]) tree.push(["num", value[1]]);
+      tree.push(["op", value[2]], ["num", value[3]]);
+      last = STAT_VALUE.lastIndex;
+    }
+    parent.append(mathElement(tree));
   }
   parent.append(text.slice(last));
 }
@@ -249,47 +258,38 @@ function parseEquation(text) {  // null when it cannot be read
   }
 }
 
-// An equation on a line of its own, as MathML.
+// An equation as MathML.
 function mathNode([kind, ...parts]) {
   const make = (tag, ...children) => {
     const node = document.createElementNS("http://www.w3.org/1998/Math/MathML", tag);
     node.append(...children);
     return node;
   };
-  const sign = (text) => {
-    const node = make("mo", text);
-    node.setAttribute("lspace", "0.08em");  // clears the slant of a symbol before it
-    node.setAttribute("rspace", "0");
-    return node;
-  };
   if (kind === "num") return make("mn", parts[0]);
-  if (kind === "name") return make("mi", parts[0]);
-  if (kind === "op") return sign(parts[0]);
+  if (kind === "name") return make("mrow", ...[...parts[0]].map((letter) => make("mi", letter)));  // one letter each is italic
+  if (kind === "op") return make("mo", parts[0]);
   if (kind === "row") return make("mrow", ...parts.map(mathNode));
   if (kind === "frac") return make("mfrac", ...parts.map(mathNode));
   if (kind === "sqrt") return make("msqrt", mathNode(parts[0]));
-  if (kind === "paren") return make("mrow", sign("("), mathNode(parts[0]), sign(")"));
+  if (kind === "paren") return make("mrow", make("mo", "("), mathNode(parts[0]), make("mo", ")"));
   return make(parts[1] && parts[2] ? "msubsup" : parts[1] ? "msub" : "msup", ...parts.filter(Boolean).map(mathNode));
 }
 
-// An equation inside a sentence, as text with italic symbols and indices.
-function symbolNodes([kind, ...parts]) {
-  if (kind === "name") return [el("i", "", parts[0])];
-  if (kind === "num" || kind === "op") return [parts[0]];
-  if (kind === "row") return parts.flatMap(symbolNodes);
-  if (kind === "frac") {
-    const [top, bottom] = parts.map((part) => symbolNodes(part[0] === "row" ? ["paren", part] : part));
-    return [...top, "/", ...bottom];
-  }
-  if (kind !== "script") return [kind === "sqrt" ? "\u221a(" : "(", ...symbolNodes(parts[0]), ")"];
-  const nodes = symbolNodes(parts[0]);
-  ["sub", "sup"].forEach((tag, i) => {
-    if (!parts[i + 1]) return;
-    const script = el(tag);
-    script.append(...symbolNodes(parts[i + 1]));
-    nodes.push(script);
-  });
-  return nodes;
+// An equation inside a sentence has a/b instead of a fraction, so the line keeps its height.
+function onOneLine([kind, ...parts]) {
+  if (["num", "name", "op"].includes(kind)) return [kind, ...parts];
+  const nodes = parts.map((part) => part && onOneLine(part));
+  const inParentheses = (node) => ["row", ["num", "("], node, ["num", ")"]];  // as text they keep the size of the line
+  if (kind === "paren") return inParentheses(nodes[0]);
+  if (kind !== "frac") return [kind, ...nodes];
+  const [top, bottom] = parts.map((part, i) => (part[0] === "row" ? inParentheses(nodes[i]) : nodes[i]));
+  return ["row", top, ["num", "/"], bottom];
+}
+
+function mathElement(tree) {
+  const math = document.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
+  math.append(mathNode(tree));
+  return math;
 }
 
 function richText(parent, text) {
@@ -298,7 +298,7 @@ function richText(parent, text) {
     const tree = parseEquation(match[1]);
     if (!tree) continue;
     statText(parent, text.slice(last, match.index).replaceAll("$$", ""));
-    parent.append(...symbolNodes(tree));
+    parent.append(mathElement(onOneLine(tree)));
     last = match.index + match[0].length;
   }
   statText(parent, text.slice(last).replaceAll("$$", ""));
@@ -309,9 +309,8 @@ function equationNode(line) {  // null unless the line is an equation that can b
   const tree = text ? parseEquation(text) : null;
   if (!tree) return null;
   const node = el("div", "equation");  // index.css adds the number
-  const math = document.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
+  const math = mathElement(tree);
   math.setAttribute("display", "block");
-  math.append(mathNode(tree));
   node.append(math);
   return node;
 }
@@ -365,7 +364,7 @@ function apaAuthors(authors) {
 // "Figure 1. Caption", below a figure and above a table.
 function captionNode(label, number, caption) {
   const line = el("div", "caption");
-  line.append(el("b", "", `${label} ${number}.`), ` ${caption}`);
+  line.append(el("i", "", `${label} ${number}.`), ` ${caption}`);
   return line;
 }
 
@@ -391,13 +390,13 @@ function tableNode({ caption, headers, rows }, number) {
   const wrap = el("div", "table");
   const table = el("table");
   const headRow = el("tr");
-  headers.forEach((h) => { const th = el("th"); th.append(STAT_HEADER.test(h) ? el("i", "", h) : h); headRow.append(th); });
+  headers.forEach((h) => { const th = el("th"); th.append(STAT_HEADER.test(h) ? mathElement(["name", h]) : h); headRow.append(th); });
   const thead = el("thead");
   thead.append(headRow);
   const tbody = el("tbody");
   rows.forEach((row) => { const tr = el("tr"); row.forEach((c) => tr.append(el("td", "", c))); tbody.append(tr); });
   table.append(thead, tbody);
-  wrap.append(captionNode(TABLE_LABEL, number, caption), table);
+  wrap.append(table, captionNode(TABLE_LABEL, number, caption));
   return wrap;
 }
 

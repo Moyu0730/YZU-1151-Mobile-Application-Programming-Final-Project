@@ -34,6 +34,7 @@ from core.paper import (
     table_label,
 )
 from tools import word_layout
+from tools.chart import load_font
 from tools.checker import check_paper
 from tools.citation import format_reference, sort_references
 
@@ -61,6 +62,7 @@ MAX_FIGURE_HEIGHT = Cm(9)  # a figure that does not fit moves to the next column
 NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
 EQUATION_GAP = Pt(4)
+CAPTION_GAP = Pt(5)  # between a figure or table and the caption below it
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 
 # APA sets statistical symbols in italics: a symbol, an optional (df), then a comparison sign. SD, SE, Cohen's d
@@ -71,7 +73,7 @@ STAT_SYMBOL = re.compile(
     r"|\b[tF](?=[ -](?:tests?|statistics?)\b)|\bn(?= per group\b)"
 )
 STAT_VALUE = re.compile(r"((?:\([\d.,\s]+\))?)\s?([=<>\u2264\u2265])\s?([-\u2212]?[\d.,]*\d%?)")
-HAIR_SPACE = "\u200a"  # before a sign, so the slant of an italic symbol does not touch it
+MATH_FONT = "Cambria Math"  # the font of Word's own equations
 STAT_HEADER = re.compile(r"^(p|t|F|r|d|n|N|M|SD)$")
 
 
@@ -110,24 +112,23 @@ def _math(tag: str, *children: Any, **values: str) -> Any:
     return element
 
 
-def _math_run(text: str, *, italic: bool = False) -> Any:
-    """Text of a Word equation in the font of the paper; as "normal text" it gets no space around the signs."""
-    font, size = OxmlElement("w:rFonts"), OxmlElement("w:sz")
+def _math_run(text: str, *, font: str = MATH_FONT, size: Pt = FONT_SIZE) -> Any:
+    """Text of a Word equation; Word itself slants the letters and sets the space around the signs."""
+    fonts, half_points = OxmlElement("w:rFonts"), OxmlElement("w:sz")
     for name in ("w:ascii", "w:hAnsi", "w:cs"):
-        font.set(qn(name), FONT_NAME)
-    size.set(qn("w:val"), str(int(FONT_SIZE.pt * 2)))
+        fonts.set(qn(name), font)
+    half_points.set(qn("w:val"), str(int(size.pt * 2)))
     style = OxmlElement("w:rPr")
-    style.extend([font, *([OxmlElement("w:i")] if italic else []), size])
+    style.extend([fonts, *([OxmlElement("w:i")] if font == MATH_FONT else []), half_points])
     content = _math("t")
     content.text = text
-    return _math("r", _math("rPr", _math("nor")), style, content)
+    return _math("r", *([] if font == MATH_FONT else [_math("rPr", _math("nor"))]), style, content)
 
 
 def _math_nodes(node: equation.Node) -> list[Any]:
     kind, *parts = node
     if kind in ("num", "name", "op"):
-        space = HAIR_SPACE if kind == "op" and parts[0] != "," else ""
-        return [_math_run(space + parts[0], italic=kind == "name")]
+        return [_math_run(parts[0])]
     if kind == "row":
         return [element for part in parts for element in _math_nodes(part)]
     if kind == "frac":
@@ -160,7 +161,7 @@ def _add_equation(document: Any, text: str, number: int) -> None:
     paragraph = _add_paragraph(document, space_before=EQUATION_GAP, space_after=EQUATION_GAP)
     mark = _math("t")
     mark.text = "#"  # Word sets what follows at the right edge
-    line = _math("e", *_math_nodes(equation.parse(text)), _math("r", mark), _math_run(f"({number})"))
+    line = _math("e", *_math_nodes(equation.parse(text)), _math("r", mark), _math_run(f"({number})", font=FONT_NAME))
     array = _math("eqArr", _math("eqArrPr", _math("maxDist", val="1")), line)
     paragraph._p.append(_math("oMathPara", _math("oMath", array)))
 
@@ -186,10 +187,8 @@ def _add_statistics(paragraph: Paragraph, text: str, size: Pt) -> None:
         if match.start() > last:
             _add_run(paragraph, text[last : match.start()], size=size)
         value = STAT_VALUE.match(text, match.end())
-        parts = [_math_run(match.group(), italic=True)]
-        if value:  # M=5.2 or t(58)=4.12 is one equation
-            parts.append(_math_run(f"{value[1]}{HAIR_SPACE}{value[2]}{value[3]}"))
-        paragraph._p.append(_math("oMath", *parts))
+        rest = "".join(value.groups()) if value else ""  # M=5.2 or t(58)=4.12 is one equation
+        paragraph._p.append(_math("oMath", _math_run(match.group() + rest, size=size)))
         last = value.end() if value else match.end()
     if last < len(text):
         _add_run(paragraph, text[last:], size=size)
@@ -425,26 +424,33 @@ def _populate_cell(cell: Any, text: str, column_index: int, *, is_header: bool =
     paragraph.paragraph_format.space_after = Pt(1)
     paragraph.paragraph_format.first_line_indent = INDENT_NONE
     if is_header and STAT_HEADER.match(text.strip()):
-        _add_run(paragraph, text, italic=True, size=SMALL_SIZE)
+        paragraph._p.append(_math("oMath", _math_run(text.strip(), size=SMALL_SIZE)))
     elif is_header:
         _add_run(paragraph, text, size=SMALL_SIZE)
     else:
         _add_stat_text(paragraph, text, size=SMALL_SIZE)
 
 
-def _add_caption(document: Any, label: str, caption: str, **options: Any) -> None:
-    """Add a centered "Figure 1. Caption" with the label in bold."""
-    paragraph = _add_paragraph(document, align=WD_ALIGN_PARAGRAPH.CENTER, **options)
-    _add_run(paragraph, f"{label}. ", bold=True, size=SMALL_SIZE)
+def _column_width(document: Any) -> int:
+    page = document.sections[-1]
+    return int(page.page_width - page.left_margin - page.right_margin - COLUMN_GAP) // 2
+
+
+def _add_caption(document: Any, label: str, caption: str) -> None:
+    """Add "Figure 1. Caption" with the label in italics: centered on one line, justified on more."""
+    width = load_font(100).getlength(f"{label}. {caption}") / 100 * SMALL_SIZE
+    align = WD_ALIGN_PARAGRAPH.CENTER if width < _column_width(document) else WD_ALIGN_PARAGRAPH.JUSTIFY
+    paragraph = _add_paragraph(document, align=align, space_before=CAPTION_GAP, space_after=BLOCK_GAP)
+    _add_run(paragraph, f"{label}. ", italic=True, size=SMALL_SIZE)
     _add_run(paragraph, caption, size=SMALL_SIZE)
 
 
 def _add_table(document: Any, number: int, table: Table) -> None:
-    _add_caption(
-        document, table_label(number), table.caption, space_before=BLOCK_GAP, space_after=Pt(3), keep_with_next=True
-    )
     if not table.headers:
+        _add_caption(document, table_label(number), table.caption)
         return
+    # A table has no space of its own above it.
+    _add_paragraph(document, keep_with_next=True).paragraph_format.line_spacing = BLOCK_GAP
     grid = document.add_table(rows=1, cols=len(table.headers))
     for column_index, (cell, header) in enumerate(zip(grid.rows[0].cells, table.headers, strict=True)):
         _populate_cell(cell, header, column_index, is_header=True)
@@ -452,27 +458,24 @@ def _add_table(document: Any, number: int, table: Table) -> None:
         for column_index, (cell, value) in enumerate(zip(grid.add_row().cells, row, strict=True)):
             _populate_cell(cell, value, column_index)
     _style_apa_table(grid)
-    for table_row in grid.rows[:-1]:  # Word keeps a table on one page only when its rows stay together
+    for table_row in grid.rows:  # Word keeps a table and its caption together only when every row stays with the next
         for cell in table_row.cells:
             for paragraph in cell.paragraphs:
                 paragraph.paragraph_format.keep_with_next = True
-    _add_paragraph(document)  # space between the table and the next block
+    _add_caption(document, table_label(number), table.caption)
 
 
 def _add_figure(document: Any, number: int, figure: Figure) -> None:
-    page = document.sections[-1]
-    column_width = (page.page_width - page.left_margin - page.right_margin - COLUMN_GAP) // 2
     image_paragraph = _add_paragraph(
         document,
         align=WD_ALIGN_PARAGRAPH.CENTER,
         space_before=BLOCK_GAP,
-        space_after=Pt(3),
         keep_with_next=True,
     )
-    picture = image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=column_width)
+    picture = image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=_column_width(document))
     if picture.height > MAX_FIGURE_HEIGHT:
         picture.width, picture.height = picture.width * MAX_FIGURE_HEIGHT // picture.height, MAX_FIGURE_HEIGHT
-    _add_caption(document, figure_label(number), figure.caption, space_after=BLOCK_GAP)
+    _add_caption(document, figure_label(number), figure.caption)
 
 
 def _add_body(document: Any, paper: Paper, section: str) -> None:
