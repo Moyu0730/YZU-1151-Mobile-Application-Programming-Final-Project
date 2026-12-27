@@ -321,3 +321,10 @@ def test_title_and_headings_are_not_hyphenated(paper: Paper, tmp_path: Path) -> 
     for item in Document(export_paper(paper, str(tmp_path / "out"))[0]).paragraphs:
         kept_whole = item._p.pPr is not None and item._p.pPr.find(qn("w:suppressAutoHyphens")) is not None
         assert kept_whole == (item.style is not None and item.style.name in ("Title", "Heading 1"))
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_table_rows_stay_together(paper: Paper, tmp_path: Path) -> None:
+    table = Document(export_paper(paper, str(tmp_path / "out"))[0]).tables[0]
+    kept = [all(cell.paragraphs[0].paragraph_format.keep_with_next for cell in row.cells) for row in table.rows]
+    assert kept == [True] * (len(table.rows) - 1) + [False]

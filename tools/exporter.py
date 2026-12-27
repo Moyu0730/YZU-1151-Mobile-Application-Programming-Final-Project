@@ -358,6 +358,10 @@ def _add_table(document: Any, number: int, table: Table) -> None:
         for column_index, (cell, value) in enumerate(zip(grid.add_row().cells, row, strict=True)):
             _populate_cell(cell, value, column_index)
     _style_apa_table(grid)
+    for table_row in grid.rows[:-1]:  # Word keeps a table on one page only when its rows stay together
+        for cell in table_row.cells:
+            for paragraph in cell.paragraphs:
+                paragraph.paragraph_format.keep_with_next = True
     _add_paragraph(document)  # space between the table and the next block
 
 
