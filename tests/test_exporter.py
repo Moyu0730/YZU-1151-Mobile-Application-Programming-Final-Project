@@ -1,3 +1,4 @@
+import os
 import shutil
 import struct
 import subprocess
@@ -336,6 +337,30 @@ def test_file_name(topic: str, name: str, tmp_path: Path) -> None:
     assert exporter.file_name(topic, tmp_path) == name
     (tmp_path / f"{name}.pdf").touch()
     assert exporter.file_name(topic, tmp_path) == f"{name} (2)"
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_keeps_the_latest_three_papers(paper: Paper, tmp_path: Path) -> None:
+    folder = tmp_path / "out"
+    folder.mkdir()
+    for run in range(4):  # in every run the images are made first, then the paper
+        chart, uploads = folder / f"chart_{run:032x}.png", folder / f"{run:032x}"
+        uploads.mkdir()
+        (uploads / "figure_1.png").touch()
+        files = [chart, uploads, folder / f"Old {run}.docx", folder / f"Old {run}.pdf"]
+        for step, file in enumerate(files):
+            if file != uploads:
+                file.touch()
+            os.utime(file, (run * 100 + step + 1,) * 2)
+    for name in ("notes.txt", "my photo.png"):  # not made by a run
+        (folder / name).touch()
+        os.utime(folder / name, (1, 1))
+
+    export_paper(paper, str(folder))
+    left = {file.name for file in folder.iterdir()}
+    kept = {f"Old {run}{suffix}" for run in (2, 3) for suffix in (".docx", ".pdf")}
+    images = {name for run in (2, 3) for name in (f"chart_{run:032x}.png", f"{run:032x}")}
+    assert left == {"cats.docx", "cats.pdf", "notes.txt", "my photo.png"} | kept | images
 
 
 @pytest.mark.usefixtures("fake_pdf")

@@ -54,6 +54,9 @@ WATERMARK_COLOR = RGBColor(0xA6, 0xA6, 0xA6)
 INDENT_NONE = Cm(0)
 INDENT = Cm(0.4)
 COLUMN_GAP = Cm(0.6)
+KEEP_PAPERS = 3  # in the output folder; every export removes the older ones
+PAPER_SUFFIXES = (".docx", ".pdf")
+WORK_FILE = re.compile(r"(?:[a-z]+_[0-9a-f]{32}\.png|[0-9a-f]{32})")  # a drawn chart, or the folder of the uploads
 MAX_NAME_LENGTH = 120  # as the topic box; keeps the path within the limit of Windows
 MAX_FIGURE_HEIGHT = Cm(9)  # a figure that does not fit moves to the next column and leaves its height empty
 NO_SPACE = Pt(0)
@@ -579,6 +582,24 @@ def file_name(topic: str, folder: Path) -> str:
     return candidate
 
 
+def old_files(folder: Path) -> list[Path]:
+    """The papers before the KEEP_PAPERS latest ones, with the charts and uploads made for them."""
+    made: dict[str, float] = {}
+    for file in folder.iterdir():
+        if file.suffix in PAPER_SUFFIXES:
+            made[file.stem] = max(made.get(file.stem, 0), file.stat().st_mtime)
+    old = sorted(made, key=lambda name: made[name], reverse=True)[KEEP_PAPERS:]
+    if not old:
+        return []
+    limit = made[old[0]]  # the images of a paper are older than its files, and newer than the paper before
+    return [
+        file
+        for file in folder.iterdir()
+        if (file.suffix in PAPER_SUFFIXES and file.stem in old)
+        or (WORK_FILE.fullmatch(file.name) and file.stat().st_mtime <= limit)
+    ]
+
+
 def export_paper(paper: Paper, out_dir: str = "output") -> tuple[str, str]:
     """Check the paper, then write Word and PDF files; return (docx path, pdf path)."""
     errors = check_paper(paper)
@@ -590,4 +611,7 @@ def export_paper(paper: Paper, out_dir: str = "output") -> tuple[str, str]:
     docx_path, pdf_path = folder / f"{name}.docx", folder / f"{name}.pdf"
     build_document(paper).save(str(docx_path))
     convert_to_pdf(docx_path, pdf_path)
+    for file in old_files(folder):
+        with contextlib.suppress(OSError):  # open in Word: the next export removes it
+            shutil.rmtree(file) if file.is_dir() else file.unlink()
     return str(docx_path), str(pdf_path)

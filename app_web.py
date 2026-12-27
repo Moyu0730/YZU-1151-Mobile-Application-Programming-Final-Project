@@ -200,7 +200,9 @@ def download(paper_id: str, format: Literal["docx", "pdf"]) -> FileResponse:
     run = get_run(paper_id)
     path = run.files.get(format)
     if path is None or not Path(path).is_file():
-        raise HTTPException(404, "The paper has not been exported yet")
+        raise HTTPException(
+            404, "This paper is not in the output folder: it is not exported yet, or newer ones replaced it"
+        )
     return FileResponse(path, filename=topic_name(run.topic) + Path(path).suffix)  # without the number of output/
 
 
