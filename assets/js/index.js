@@ -128,7 +128,7 @@ function renderUploads() {
 
 // ---------- Paper preview ----------
 // APA statistical symbols are italic; the pattern is explained in tools/exporter.py.
-const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)|\bn(?= per group\b)/g;
+const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)|\b[tF](?=[ -](?:tests?|statistics?)\b)|\bn(?= per group\b)/g;
 const STAT_HEADER = /^(p|t|F|r|d|n|N|M|SD)$/;
 
 function statText(parent, text) {

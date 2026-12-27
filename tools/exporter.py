@@ -61,10 +61,11 @@ EQUATION_GAP = Pt(4)
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 
 # APA sets statistical symbols in italics: a symbol, an optional (df), then a comparison sign. SD, SE, Cohen's d
-# and "p value" are symbols without a sign too. The same pattern is in assets/js/index.js.
+# "p value" and "t test" are symbols without a sign too. The same pattern is in assets/js/index.js.
 STAT_SYMBOL = re.compile(
     r"\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])"
-    r"|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)|\bn(?= per group\b)"
+    r"|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)"
+    r"|\b[tF](?=[ -](?:tests?|statistics?)\b)|\bn(?= per group\b)"
 )
 STAT_HEADER = re.compile(r"^(p|t|F|r|d|n|N|M|SD)$")
 

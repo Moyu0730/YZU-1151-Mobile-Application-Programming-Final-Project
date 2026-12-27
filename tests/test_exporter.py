@@ -316,8 +316,8 @@ def test_prints_equations(paper: Paper, tmp_path: Path) -> None:
 
 
 def test_statistical_symbols_without_a_sign_are_italic() -> None:
-    text = "Bars show one SD (n per group). Cohen\u2019s d was large, p \u2264 .05, the p value held; a lone d is text."
-    assert [match.group() for match in exporter.STAT_SYMBOL.finditer(text)] == ["SD", "n", "d", "p", "p"]
+    text = "One SD (n per group). Cohen\u2019s d was large, p \u2264 .05, the p value held in a t test; a lone d not."
+    assert [match.group() for match in exporter.STAT_SYMBOL.finditer(text)] == ["SD", "n", "d", "p", "p", "t"]
 
 
 @pytest.mark.parametrize(
