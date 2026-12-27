@@ -64,5 +64,5 @@ This paper is fictional by design. The topic is absurd, the prior work is invent
 ## 7. How to use this skill
 
 - Writers: run this checklist on your own section before returning it. A section that passes this skill is still fiction; it is fiction that holds together.
-- Reviewers: report each finding as one item: the quoted line, the rule it breaks, and the fix. Do not rewrite the section; the advisor sends it back (at most `MAX_RETRY` = 2 times per section) and the writer fixes it.
+- Reviewers: report each finding as one item: the quoted line, the rule it breaks, and the fix. Do not rewrite the section; the advisor sends it back (at most `MAX_RETRY` = 2 times for the whole paper) and the writer fixes it.
 - Do not flag fiction itself. If the only objection to a passage is "this did not really happen", it is not a finding: the paper is fictional by design.

@@ -32,7 +32,10 @@ async def flow(paper: Paper, ctx: RunContext) -> Paper:
     return await review_flow(paper, fake_reviewer, fake_writer)
 
 
-@pytest.mark.parametrize("sections", [(), ("method",), ("method", "method", "results"), ("method",) * (MAX_RETRY + 1)])
+@pytest.mark.parametrize(
+    "sections",
+    [(), ("method",), ("method", "results"), ("method", "results", "method"), ("method",) * (MAX_RETRY + 1)],
+)
 def test_review_flow(sections: tuple[str, ...]) -> None:
     async def run() -> None:
         barriers.set({})
@@ -76,7 +79,7 @@ def test_review_flow(sections: tuple[str, ...]) -> None:
                 feedback = f"Change {round_number + 1}"
                 answer = {"action": "redo", "section": section, "feedback": feedback}
                 stream = pipeline.run(responses={request_id: answer}, stream=True)
-                if expected.retries.get(section, 0) == MAX_RETRY:
+                if sum(expected.retries.values()) == MAX_RETRY:  # shared by all sections
                     with pytest.raises(ValueError, match="Retry limit reached"):
                         async for _ in stream:
                             pass

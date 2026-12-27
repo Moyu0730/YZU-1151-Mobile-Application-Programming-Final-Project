@@ -366,11 +366,9 @@ dialog:has(.review-columns) { width: min(1080px, calc(100vw - 32px)); }
 .section-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
 .section-options label { position: relative; display: flex; align-items: center; gap: 6px; padding: 7px 10px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13px; color: var(--ink); cursor: pointer; }
 .section-options input { position: absolute; opacity: 0; }
-.section-options small { margin-left: auto; color: var(--muted); }
 .section-options label:hover { border-color: var(--muted); }
 .section-options label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .section-options label:has(:focus-visible) { outline: 2px solid var(--run); outline-offset: 2px; }
-.section-options label:has(:disabled) { opacity: .45; cursor: not-allowed; }
 .section-text { margin-top: 10px; height: 13vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; font: 14px/1.5 var(--serif); }
 .section-text p { margin: 0 0 8px; }
 .section-text .hint { color: var(--muted); }

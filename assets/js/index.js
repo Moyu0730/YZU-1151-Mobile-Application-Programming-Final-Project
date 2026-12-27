@@ -2,7 +2,7 @@
 
 // API contract: README "Web UI and API Contract".
 const API = "/api/papers";
-const MAX_RETRY = 2;
+const MAX_RETRY = 2;  // send-backs for the whole paper, the outline included
 const MAX_FIGURES = 5;  // same as app_web.py
 const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction", related_work: "Related Work", method: "Method",
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
@@ -477,7 +477,7 @@ function suggest(root, section) {
   }));
 }
 
-const used = (section) => paper?.retries?.[section] ?? 0;
+const sendBacksLeft = () => MAX_RETRY - Object.values(paper?.retries ?? {}).reduce((sum, times) => sum + times, 0);
 let lastSentBack = null;  // the section the advisor sent back in the previous round
 
 // The outline is plain text: a section name per line, its points on lines that start with a hyphen.
@@ -490,14 +490,13 @@ function outlineNode(text) {
 }
 
 function reviewOutline() {
-  const left = MAX_RETRY - used("outline");
   const feedback = feedbackField("Pick suggestions above or write your own");
   suggest(feedback, "outline");
   return ask("Review the outline", paper?.title ?? "", [
     outlineNode(paper?.outline ?? ""),
     feedback,
   ], [
-    { label: `Send back (${left} left)`, cls: "button-warn", disabled: left <= 0,
+    { label: `Send back (${sendBacksLeft()} left)`, cls: "button-warn",
       value: () => ({ action: "redo", section: "outline", feedback: $("#advisor-feedback").value }) },
     { label: "Approve outline", cls: "button-ok", value: () => ({ action: "approve" }) },
   ]);
@@ -529,15 +528,13 @@ function sectionPicker(onPick) {
     input.type = "radio";
     input.name = "redo-section";
     input.value = section;
-    input.disabled = used(section) >= MAX_RETRY;
     input.addEventListener("change", () => {
       text.replaceChildren();
       paragraphs(text, paper?.[section] ?? "");
       text.scrollTop = 0;
       onPick(section);
     });
-    label.append(input, LABELS[section], el("small", "", `${used(section)}/${MAX_RETRY}`));
-    label.title = `Sent back ${used(section)} of ${MAX_RETRY} times`;
+    label.append(input, LABELS[section]);
     options.append(label);
   }
   text.append(el("p", "hint", "Pick a section to read it here."));
@@ -557,23 +554,22 @@ function reviewPaper(reviews) {
     suggest(feedback, section);
     const button = $("#advisor-foot .button-warn");
     button.disabled = false;
-    button.textContent = `Send back ${LABELS[section]}`;
+    button.textContent = `Send back ${LABELS[section]} (${sendBacksLeft()} left)`;
   }), feedback);
   const columns = el("div", "review-columns");
   columns.append(comments, decision);
   const note = lastSentBack ? `${LABELS[lastSentBack]} was rewritten. These comments are about the new version.`
                             : "Approve the paper, or send one section back.";
   return ask("Review the paper", note, [columns], [
-    { label: "Send back a section", cls: "button-warn", disabled: true,
+    { label: `Send back a section (${sendBacksLeft()} left)`, cls: "button-warn", disabled: true,
       value: () => ({ action: "redo", section: picked, feedback: $("#advisor-feedback").value }) },
     { label: "Approve and export", cls: "button-ok", value: () => ({ action: "approve" }) },
   ]);
 }
 
 async function answer(id, request) {
-  const sections = request.kind === "outline" ? ["outline"] : REDO_SECTIONS;
   let decision;
-  if (sections.every((section) => used(section) >= MAX_RETRY)) {  // approving is the only choice left, so do not ask
+  if (sendBacksLeft() <= 0) {  // approving is the only choice left, so do not ask
     decision = { action: "approve" };
     log("No send-backs left, approving automatically");
   } else {
