@@ -58,7 +58,7 @@ def test_numbers_references_by_first_citation() -> None:
         references=[make_reference(["Ann Lee"], year) for year in (2001, 2002, 2003, 2004, 2005)],
     )
     numbered = number_citations(paper)
-    assert numbered.introduction == "Naps matter [1]. Lee and Tan [2] agree [1], [2]."
+    assert numbered.introduction == "Naps matter [1]. Lee and Tan [2] agree [1]\u2013[2]."
     assert numbered.related_work == "Others differ [1]\u2013[3]; see [2]\u2013[4], on a scale of [0, 10]."
     assert [item.year for item in numbered.references] == [2005, 2002, 2001, 2003], "the uncited one is left out"
     assert number_citations(numbered) == numbered
