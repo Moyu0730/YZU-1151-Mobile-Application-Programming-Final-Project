@@ -1,8 +1,9 @@
 import asyncio
 import io
 import json
-import os
+import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -11,6 +12,7 @@ from agent_framework import FunctionalWorkflow, RunContext, step, workflow
 from PIL import Image
 
 import app_web
+from core import database
 from core.paper import Paper
 from core.progress import report
 
@@ -53,6 +55,7 @@ def backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(app_web, "ROOT", tmp_path)
     monkeypatch.setattr(app_web, "OUTPUT", tmp_path / "output")
     monkeypatch.setattr(app_web, "runs", {})
+    monkeypatch.setattr(database, "PATH", tmp_path / "papers.db")
     monkeypatch.setattr(app_web, "find_pipeline", lambda: make_pipeline(tmp_path))
     return tmp_path
 
@@ -139,31 +142,77 @@ def test_cancelled_run_tells_the_page() -> None:
     assert run.finished
 
 
-def test_history_lists_the_papers_of_the_output_folder(backend: Path) -> None:
-    folder = backend / "output"
-    folder.mkdir()
-    for number, name in enumerate(("Cats", "Cats (2)")):
-        (folder / f"{name}.json").write_text(json.dumps(Paper(topic="Cats", title=f"Title {number}").to_dict()))
-        os.utime(folder / f"{name}.json", (number, number))
-        (folder / f"{name}.pdf").write_text(name)
-    (folder / "notes.json").write_text("not a paper")
-    (backend / "secret.json").write_text("{}")
-    (backend / "secret.pdf").write_text("secret")
+def test_library_keeps_a_finished_run(backend: Path) -> None:
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app_web.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            _, paper_id = await full_run(client)
+            url = f"/api/library/{paper_id}"
+            (listed,) = (await client.get("/api/library")).json()
+            assert (listed["id"], listed["topic"], listed["error"], listed["starred"]) == (
+                paper_id,
+                "Cats",
+                None,
+                False,
+            )
+
+            shutil.rmtree(backend / "output")  # the library does not need the folder
+            figures = (await client.get(url)).json()["paper"]["figures"]
+            assert [figure["path"] for figure in figures] == [
+                f"api/library/{paper_id}/files/figure_1.png",
+                f"api/library/{paper_id}/files/figure_2.jpg",
+            ]
+            image = await client.get(f"/{figures[1]['path']}")
+            assert (image.content, image.headers["content-type"]) == (JPEG, "image/jpeg")
+            download = await client.get(f"{url}/download", params={"format": "pdf"})
+            assert download.text == "pdf"
+            assert download.headers["content-disposition"] == "attachment; filename*=utf-8''Cats.pdf"
+
+            assert (await client.patch(url, json={"starred": True})).status_code == 200
+            assert (await client.get("/api/library")).json()[0]["starred"]
+            assert (await client.delete(url)).status_code == 200
+            assert (await client.get("/api/library")).json() == []
+            for answer in (
+                await client.get(url),
+                await client.get(f"{url}/files/figure_1.png"),
+                await client.get(f"{url}/download?format=pdf"),
+                await client.patch(url, json={"starred": True}),
+                await client.delete(url),
+            ):
+                assert answer.status_code == 404
+
+    asyncio.run(scenario())
+
+
+def test_library_keeps_reviews_send_backs_and_failures(backend: Path) -> None:
+    class FailingPipeline:
+        def run(self, *_: object, responses: dict[str, Any] | None = None, **__: object) -> Any:
+            async def stream() -> Any:
+                if responses:
+                    raise ValueError("No luck")
+                review = {"reviewer": "strict", "score": 4, "verdict": "No", "text": "Bad"}
+                yield SimpleNamespace(type="request_info", request_id="r", data={"kind": "review", "reviews": [review]})
+
+            return stream()
+
+    async def scenario() -> None:
+        run = app_web.Run("Cats", "abc", Paper(topic="Cats").to_dict())
+        run.answers.put_nowait({"request_id": "r", "action": "redo", "section": "method", "feedback": "Shorter"})
+        await app_web.drive(run, FailingPipeline(), Paper(topic="Cats"))  # type: ignore[arg-type]
+        (listed,) = database.list_papers()
+        assert "No luck" in listed["error"]
+        assert (listed["score"], listed["sent_back"]) == (4, ["method"])
+
+    asyncio.run(scenario())
+
+
+def test_a_broken_library_does_not_lose_the_paper(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(database, "PATH", backend / "missing" / "papers.db")
 
     async def scenario() -> None:
         transport = httpx.ASGITransport(app=app_web.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            listed = (await client.get("/api/history")).json()
-            assert [(item["id"], item["name"], item["title"]) for item in listed] == [
-                ("Cats (2)", "Cats", "Title 1"),
-                ("Cats", "Cats", "Title 0"),
-            ]
-            assert (await client.get("/api/history/Cats%20(2)")).json()["title"] == "Title 1"
-            download = await client.get("/api/history/Cats%20(2)/download?format=pdf")
-            assert download.text == "Cats (2)"
-            assert download.headers["content-disposition"] == 'attachment; filename="Cats.pdf"'
-            for name in ("Dogs", "notes", "..%2Fsecret", "..%5Csecret"):
-                assert (await client.get(f"/api/history/{name}")).status_code == 404
-            assert (await client.get("/api/history/Cats/download?format=docx")).status_code == 404
+            events, _ = await full_run(client)
+            assert [name for name, _ in events][-2:] == ["log", "done"]
 
     asyncio.run(scenario())

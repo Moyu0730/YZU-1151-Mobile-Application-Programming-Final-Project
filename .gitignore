@@ -1,5 +1,6 @@
 .env
 output/
+papers.db*
 session*.json
 agent-file-memory/
 __pycache__/

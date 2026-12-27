@@ -1,7 +1,6 @@
 """Export a checked paper to Word and PDF, following the two-column Paper Format in the README."""
 
 import contextlib
-import json
 import logging
 import re
 import shutil
@@ -681,13 +680,13 @@ def old_files(folder: Path) -> list[Path]:
     return [
         file
         for file in folder.iterdir()
-        if (file.suffix in (*PAPER_SUFFIXES, ".json") and file.stem in old)
+        if (file.suffix in PAPER_SUFFIXES and file.stem in old)
         or (WORK_FILE.fullmatch(file.name) and file.stat().st_mtime <= limit)
     ]
 
 
 def export_paper(paper: Paper, out_dir: str = "output") -> tuple[str, str]:
-    """Check the paper, then write the Word and PDF files, and a JSON file for the history of the web page."""
+    """Check the paper, then write Word and PDF files; return (docx path, pdf path)."""
     errors = check_paper(paper)
     if errors:
         raise ValueError("Export blocked: " + "; ".join(errors))
@@ -697,7 +696,6 @@ def export_paper(paper: Paper, out_dir: str = "output") -> tuple[str, str]:
     docx_path, pdf_path = folder / f"{name}.docx", folder / f"{name}.pdf"
     build_document(paper).save(str(docx_path))
     convert_to_pdf(docx_path, pdf_path)
-    (folder / f"{name}.json").write_text(json.dumps(paper.to_dict()), encoding="utf-8")
     for file in old_files(folder):
         with contextlib.suppress(OSError):  # open in Word: the next export removes it
             shutil.rmtree(file) if file.is_dir() else file.unlink()

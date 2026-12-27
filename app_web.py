@@ -3,19 +3,23 @@
 import asyncio
 import json
 import logging
+import sqlite3
+import time
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 import uvicorn
 from agent_framework import FunctionalWorkflow
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from core import database
 from core.errors import explain
 from core.main_agent import ROOT
 from core.paper import ABSURDITY, Figure, Paper
@@ -31,7 +35,6 @@ PIPELINE_NAME = "paper_pipeline"
 MAX_TOPIC_LENGTH = 120  # same as the topic box in index.html
 MAX_FIGURE_BYTES = 10 * 1024 * 1024
 MAX_FIGURES = 5  # same as assets/js/index.js
-REPLACED = "This paper is not in the output folder\nNewer papers have replaced it.\nGenerate the paper again."
 FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 
 
@@ -40,6 +43,10 @@ class Run:
     """One paper being generated: its event queue for the page and the advisor answers it waits for."""
 
     topic: str = ""
+    id: str = ""  # a run without one is not stored in the library
+    content: dict[str, Any] = field(default_factory=dict)  # the latest Paper.to_dict()
+    reviews: list[list[dict[str, Any]]] = field(default_factory=list)  # of every round
+    send_backs: list[dict[str, Any]] = field(default_factory=list)
     events: asyncio.Queue[tuple[str, dict[str, Any]]] = field(default_factory=asyncio.Queue)
     answers: asyncio.Queue[dict[str, Any]] = field(default_factory=asyncio.Queue)
     pending: set[str] = field(default_factory=set)
@@ -47,7 +54,13 @@ class Run:
     finished: bool = False
 
     def send(self, event: str, data: dict[str, Any]) -> None:
+        if event == "paper":
+            self.content = data
         self.events.put_nowait((event, data))
+
+
+class Star(BaseModel):
+    starred: bool
 
 
 class Decision(BaseModel):
@@ -64,6 +77,29 @@ def find_pipeline() -> FunctionalWorkflow:
     return next(w for w in WORKFLOWS if isinstance(w, FunctionalWorkflow) and w.name == PIPELINE_NAME)
 
 
+def figure_name(number: int, path: str) -> str:
+    return f"figure_{number}{Path(path).suffix}"
+
+
+async def store(run: Run, error: str | None = None) -> None:
+    """Put a run that ended into the library; the paper itself is fine when that fails."""
+    if not run.id:
+        return
+    paths = {f"paper.{kind}": Path(path) for kind, path in run.files.items()}
+    for number, figure in enumerate(run.content["figures"], start=1):
+        paths[figure_name(number, figure["path"])] = ROOT / figure["path"]
+
+    def save() -> None:
+        files = {name: path.read_bytes() for name, path in paths.items() if path.is_file()}
+        database.save_paper(run.id, time.time(), run.content, run.reviews, run.send_backs, files, error)
+
+    try:
+        await asyncio.to_thread(save)
+    except (sqlite3.Error, OSError):
+        logger.exception("The library was not updated")
+        run.send("log", {"message": "The paper could not be added to the Library"})
+
+
 async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
     """Run the pipeline, pausing at every advisor request until the page answers it."""
     listener.set(run.send)  # report() calls reach this run live; drive() is its own task, so it stays local
@@ -75,6 +111,8 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
                 if event.type == "request_info" and event.request_id:
                     requests += 1
                     run.pending.add(event.request_id)
+                    if event.data["kind"] == "review":
+                        run.reviews.append(event.data["reviews"])
                     run.send("request", {"request_id": event.request_id, **event.data})
                 elif event.type == "output":
                     docx, pdf = event.data
@@ -85,12 +123,16 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
             for _ in range(requests):
                 answer = await run.answers.get()
                 responses[answer.pop("request_id")] = answer
+                if answer["action"] == "redo":
+                    run.send_backs.append({"section": answer["section"], "feedback": answer.get("feedback")})
             stream = pipeline.run(responses=responses, stream=True)
         if not run.files:
             raise RuntimeError("The Word and PDF files were not made\nGenerate the paper again.")
+        await store(run)
         run.send("done", {})
     except Exception as error:
         logger.exception("The run failed")
+        await store(run, explain(error))
         run.send("failed", {"message": explain(error), "detail": str(error) or type(error).__name__})
     except asyncio.CancelledError:  # not an Exception: without this the page would wait forever
         run.send(
@@ -166,7 +208,7 @@ async def create_paper(
         path.write_bytes(data)
         paper.figures.append(Figure(caption="", path=path.relative_to(ROOT).as_posix()))
 
-    runs[paper_id] = run = Run(topic)
+    runs[paper_id] = run = Run(topic, paper_id, paper.to_dict())
     task = asyncio.create_task(drive(run, pipeline, paper))
     tasks.add(task)
     task.add_done_callback(tasks.discard)
@@ -205,53 +247,61 @@ def download(paper_id: str, format: Literal["docx", "pdf"]) -> FileResponse:
     run = get_run(paper_id)
     path = run.files.get(format)
     if path is None or not Path(path).is_file():
-        raise HTTPException(404, REPLACED)
+        raise HTTPException(
+            404, "This paper is not in the output folder\nNewer papers have replaced it.\nDownload it from the Library."
+        )
     return FileResponse(path, filename=topic_name(run.topic) + Path(path).suffix)  # without the number of output/
 
 
-def saved_papers() -> dict[str, Path]:
-    """The exported papers the output folder still holds, newest first: file name -> its JSON file."""
-    files = [file for file in OUTPUT.glob("*.json") if file.with_suffix(".pdf").is_file()]
-    return {file.stem: file for file in sorted(files, key=lambda file: file.stat().st_mtime, reverse=True)}
+def missing_paper() -> HTTPException:
+    return HTTPException(404, "This paper is not in the library\nIt was probably deleted.\nReload the page.")
 
 
-def saved_paper(name: str) -> Path:
-    # Looked up in the list, never joined to a path, so a name cannot lead out of the folder.
-    if (file := saved_papers().get(name)) is None:
-        raise HTTPException(404, REPLACED)
-    return file
+@app.get("/api/library")
+def library() -> list[dict[str, Any]]:
+    return [{**paper, "file_name": topic_name(paper["topic"])} for paper in database.list_papers()]
 
 
-@app.get("/api/history")
-def history() -> list[dict[str, Any]]:
-    papers = []
-    for name, file in saved_papers().items():
-        paper = json.loads(file.read_text(encoding="utf-8"))
-        papers.append(
-            {
-                "id": name,
-                "name": topic_name(paper["topic"]),
-                "topic": paper["topic"],
-                "title": paper["title"],
-                "time": file.stat().st_mtime,
-            }
-        )
-    return papers
+@app.get("/api/library/{paper_id}")
+def library_paper(paper_id: str) -> dict[str, Any]:
+    if (found := database.load_paper(paper_id)) is None:
+        raise missing_paper()
+    for number, figure in enumerate(found["paper"]["figures"], start=1):  # output/ keeps only the latest papers
+        figure["path"] = f"api/library/{paper_id}/files/{figure_name(number, figure['path'])}"
+    return found
 
 
-@app.get("/api/history/{name}")
-def history_paper(name: str) -> FileResponse:
-    return FileResponse(saved_paper(name), media_type="application/json")
+@app.get("/api/library/{paper_id}/files/{name}")
+def library_file(paper_id: str, name: str) -> Response:
+    if (found := database.load_file(paper_id, name)) is None:
+        raise missing_paper()
+    data, media_type, _ = found
+    return Response(data, media_type=media_type)
 
 
-@app.get("/api/history/{name}/download")
-def history_download(name: str, format: Literal["docx", "pdf"]) -> FileResponse:
-    file = saved_paper(name)
-    path = file.with_suffix(f".{format}")
-    if not path.is_file():
-        raise HTTPException(404, REPLACED)
-    topic = json.loads(file.read_text(encoding="utf-8"))["topic"]
-    return FileResponse(path, filename=topic_name(topic) + path.suffix)  # as in download()
+@app.get("/api/library/{paper_id}/download")
+def library_download(paper_id: str, format: Literal["docx", "pdf"]) -> Response:
+    if (found := database.load_file(paper_id, f"paper.{format}")) is None:
+        raise missing_paper()
+    data, media_type, topic = found
+    name = quote(f"{topic_name(topic)}.{format}")
+    return Response(
+        data, media_type=media_type, headers={"Content-Disposition": f"attachment; filename*=utf-8''{name}"}
+    )
+
+
+@app.patch("/api/library/{paper_id}")
+def star(paper_id: str, change: Star) -> dict[str, bool]:
+    if not database.star_paper(paper_id, change.starred):
+        raise missing_paper()
+    return {"ok": True}
+
+
+@app.delete("/api/library/{paper_id}")
+def delete(paper_id: str) -> dict[str, bool]:
+    if not database.delete_paper(paper_id):
+        raise missing_paper()
+    return {"ok": True}
 
 
 if __name__ == "__main__":

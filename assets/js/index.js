@@ -806,7 +806,7 @@ function averageScore(scores, before) {
   return `Average score ${mean(scores)} / 10${Object.keys(before).length ? ` (was ${mean(before)})` : ""}`;
 }
 
-function reviewCard({ reviewer, score, verdict, text }, before) {
+function reviewCard({ reviewer, score, verdict, text }, before, usable = true) {
   const card = el("article", "review-card");
   const head = el("h3", "", REVIEWERS[reviewer] ?? reviewer);
   if (score) {
@@ -816,6 +816,7 @@ function reviewCard({ reviewer, score, verdict, text }, before) {
   card.append(head);
   if (verdict) card.append(el("p", "verdict", verdict));
   card.append(el("p", "", text));
+  if (!usable) return card;  // in the Library there is no feedback to add it to
   const use = el("button", "button button-ghost", "Add to feedback");
   use.type = "button";
   use.addEventListener("click", () => {
@@ -922,7 +923,6 @@ function listen(id) {
 function reset() {
   paper = null;
   lastScores = {};
-  markOpen(null);
   document.querySelectorAll(".stage").forEach((s) => setStage(s.dataset.stage, "idle"));
   document.querySelectorAll(".agent").forEach((a) => delete a.dataset.state);
   updateOverall();
@@ -946,53 +946,6 @@ function offerDownloads(url, name) {
   $("#download-pdf").disabled = false;
 }
 
-// ---------- History ----------
-const HISTORY = "/api/history";
-
-function markOpen(id) {
-  document.querySelectorAll("#history button").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
-}
-
-async function openPaper({ id, name, topic }) {
-  if ($("#generate").disabled) { toast("Wait until the new paper is finished"); return; }
-  const url = `${HISTORY}/${encodeURIComponent(id)}`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    showError(await failure(response, "The paper was not opened"));
-    loadHistory();
-    return;
-  }
-  paper = await response.json();
-  setFolded($(".preview-panel"), false);
-  renderPaper();
-  $("#viewer").scrollTop = 0;
-  renderChecks([]);
-  offerDownloads(url, name);
-  markOpen(id);
-  toast(`Opened "${topic}"`);
-}
-
-// The papers the output folder still holds, newest first.
-async function loadHistory() {
-  const response = await fetch(HISTORY).catch(() => null);
-  if (!response?.ok) return;  // the page also opens without the backend
-  const papers = await response.json();
-  $("#history-panel").hidden = !papers.length;
-  $("#history-count").textContent = `${papers.length} ${papers.length === 1 ? "paper" : "papers"}`;
-  $("#history").replaceChildren(...papers.map((item) => {
-    const button = el("button");
-    button.type = "button";
-    button.dataset.id = item.id;
-    const time = new Date(item.time * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-    button.append(el("span", "history-title", item.title), el("small", "", `${item.topic} \u00b7 ${time}`));
-    button.addEventListener("click", () => openPaper(item).catch((error) => showError("The paper was not opened\nThe page gets no answer from the program.\nStart app_web.py again.", String(error))));
-    const row = el("li");
-    row.append(button);
-    return row;
-  }));
-}
-loadHistory();
-
 $("#compose").addEventListener("submit", async (event) => {
   event.preventDefault();
   const topic = $("#topic").value.trim();
@@ -1014,8 +967,6 @@ $("#compose").addEventListener("submit", async (event) => {
     log(`Topic received: "${topic}"`);
     await listen(id);
     offerDownloads(`${API}/${encodeURIComponent(id)}`, name);
-    await loadHistory();
-    markOpen($("#history button")?.dataset.id);  // the newest one
     log("Done! The paper is ready to download");
     toast("Paper generated");
   } catch (error) {
@@ -1027,6 +978,7 @@ $("#compose").addEventListener("submit", async (event) => {
     button.disabled = false;
     button.textContent = "Generate another";
     setFolded($("#topic-panel"), false);
+    if (!$("#library").hidden) loadLibrary();
   }
 });
 
@@ -1065,10 +1017,10 @@ const SAVE_FAILED = "The file was not saved\nThe file it should replace is proba
   + "\nClose the file and try again.";
 
 // A plain download gets a number such as "(1)" from the browser when the name exists; "Save as" asks to replace it.
-async function save(url, ext) {
+async function save(url, ext, name) {
   if (!window.showSaveFilePicker) { location.href = url; return; }
   const type = ext === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-  const file = await showSaveFilePicker({ id: "paper", startIn: "downloads", suggestedName: `${currentName}.${ext}`,
+  const file = await showSaveFilePicker({ id: "paper", startIn: "downloads", suggestedName: `${name}.${ext}`,
                                           types: [{ accept: { [type]: [`.${ext}`] } }] });
   const response = await fetch(url);
   if (!response.ok) { showError(await failure(response, "The file was not saved")); return; }
@@ -1076,12 +1028,191 @@ async function save(url, ext) {
   toast("Saved");
 }
 
-for (const format of ["word", "pdf"]) {
-  $(`#download-${format}`).addEventListener("click", () => {
-    const ext = format === "word" ? "docx" : "pdf";
-    save(`${currentUrl}/download?format=${ext}`, ext)
-      .catch((error) => { if (error.name !== "AbortError") showError(SAVE_FAILED, String(error)); });  // cancelled is fine
+function download(url, ext, name) {
+  save(`${url}/download?format=${ext}`, ext, name)
+    .catch((error) => { if (error.name !== "AbortError") showError(SAVE_FAILED, String(error)); });  // cancelled is fine
+}
+$("#download-word").addEventListener("click", () => download(currentUrl, "docx", currentName));
+$("#download-pdf").addEventListener("click", () => download(currentUrl, "pdf", currentName));
+
+// ---------- Library ----------
+const LIBRARY = "/api/library";
+const LEVELS = { deadpan: "Deadpan", odd: "Odd", unhinged: "Unhinged" };
+let papers = [];  // as the backend lists them
+let sorting = { key: "created", down: true };
+
+function showView(name) {
+  for (const view of ["generator", "library"]) $(`#${view}`).hidden = view !== name;
+  document.querySelectorAll(".views button").forEach((b) => {
+    if (b.dataset.view === name) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   });
+  if (name === "library") loadLibrary();
+  else if (paper) renderPaper();  // it may have changed while the page was hidden
+}
+document.querySelectorAll(".views button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+
+// One request to the library; undefined after an error, which the user has seen by then.
+async function askLibrary(path, options) {
+  try {
+    const response = await fetch(LIBRARY + path, options);
+    if (response.ok) return await response.json();
+    showError(await failure(response, "The library did not answer"));
+  } catch (error) {
+    showError("The library cannot be reached\nThe page gets no answer from the program.\nStart app_web.py again, then reload the page.", String(error));
+  }
+}
+
+async function loadLibrary() {
+  const found = await askLibrary("");
+  if (!found) return;
+  papers = found;
+  renderStats();
+  renderPapers();
+}
+
+const formatDate = (seconds) => new Date(seconds * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+const titleOf = (item) => item.title || item.topic;  // a run can fail before it has a title
+
+function renderStats() {
+  const scores = papers.filter((item) => item.score !== null).map((item) => item.score);
+  const times = {};
+  for (const section of papers.flatMap((item) => item.sent_back)) times[section] = (times[section] ?? 0) + 1;
+  const [most] = Object.entries(times).sort((a, b) => b[1] - a[1]);
+  const stats = [
+    ["Papers", papers.length],
+    ["Failed", papers.filter((item) => item.error !== null).length],
+    ["Average score", scores.length ? `${(scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1)} / 10` : "\u2013"],
+    ["Most sent back", most ? `${LABELS[most[0]]} (${most[1]})` : "\u2013"],
+  ];
+  $("#stats").replaceChildren(...stats.map(([name, value]) => {
+    const box = el("div");
+    box.append(el("dt", "", name), el("dd", "", value));
+    return box;
+  }));
+}
+
+function shownPapers() {
+  const { search, absurdity, status, starred } = Object.fromEntries(new FormData($("#filters")));
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const value = (item) => (sorting.key === "absurdity" ? Object.keys(LEVELS).indexOf(item.absurdity)
+    : sorting.key === "title" ? titleOf(item) : item[sorting.key]);
+  const compare = (a, b) => (typeof a === "string" ? a.localeCompare(b) : a - b);
+  return papers
+    .filter((item) => words.every((word) => `${item.title} ${item.topic}`.toLowerCase().includes(word)))
+    .filter((item) => (!absurdity || item.absurdity === absurdity) && (!starred || item.starred))
+    .filter((item) => !status || (item.error === null) === (status === "done"))
+    .sort((a, b) => {
+      if (value(a) === null || value(b) === null) return (value(a) === null) - (value(b) === null);  // no score: always last
+      return compare(value(a), value(b)) * (sorting.down ? -1 : 1);
+    });
+}
+
+function starButton(item) {
+  const button = el("button", "star", item.starred ? "\u2605" : "\u2606");
+  button.type = "button";
+  button.setAttribute("aria-label", `Star ${titleOf(item)}`);
+  button.setAttribute("aria-pressed", item.starred);
+  button.addEventListener("click", async () => {
+    const starred = !item.starred;
+    const done = await askLibrary(`/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ starred }) });
+    if (!done) return;
+    item.starred = starred;
+    renderPapers();
+    $(`#papers tr[data-id="${item.id}"] .star`)?.focus();
+  });
+  return button;
+}
+
+function renderPapers() {
+  const shown = shownPapers();
+  $("#papers").replaceChildren(...shown.map((item) => {
+    const row = el("tr");
+    row.dataset.id = item.id;
+    const open = el("button", "open", titleOf(item));
+    open.type = "button";
+    const status = el("span", "status-chip", item.error === null ? "Finished" : "Failed");
+    status.dataset.state = item.error === null ? "pass" : "fail";
+    const cells = [starButton(item), open, item.topic, LEVELS[item.absurdity], item.score === null ? "\u2013" : item.score.toFixed(1),
+                   item.sent_back.map((section) => LABELS[section]).join(", ") || "\u2013", formatDate(item.created), status];
+    row.append(...cells.map((content) => { const cell = el("td"); cell.append(content); cell.title = cell.textContent; return cell; }));
+    row.addEventListener("click", (event) => { if (!event.target.closest(".star")) openRecord(item); });
+    return row;
+  }));
+  $("#no-papers").hidden = shown.length > 0;
+  $("#no-papers").textContent = papers.length ? "No paper matches the filters." : "No papers yet. Every paper you generate is kept here.";
+}
+
+$("#filters").addEventListener("input", renderPapers);
+$("#filters").addEventListener("submit", (event) => event.preventDefault());
+document.querySelectorAll("#library th button").forEach((button) => button.addEventListener("click", () => {
+  const { sort: key } = button.dataset;
+  sorting = { key, down: sorting.key === key ? !sorting.down : ["created", "score"].includes(key) };
+  document.querySelectorAll("#library th").forEach((th) => th.removeAttribute("aria-sort"));
+  button.parentElement.setAttribute("aria-sort", sorting.down ? "descending" : "ascending");
+  renderPapers();
+}));
+
+// The reviews of every round, the latest one first and open, each with the send-back that followed it.
+function recordRounds({ reviews, send_backs }) {
+  const rounds = Object.values(Object.groupBy(reviews, (review) => review.round));
+  const sent = send_backs.filter((item) => item.section !== "outline");
+  return rounds.map((items, i) => {
+    const box = el("details", "round");
+    box.open = i === rounds.length - 1;
+    const scores = (list) => Object.fromEntries((list ?? []).filter((r) => r.score).map((r) => [r.reviewer, r.score]));
+    const before = scores(rounds[i - 1]);
+    box.append(el("summary", "", [`Round ${i + 1}`, averageScore(scores(items), before)].filter(Boolean).join(" \u00b7 ")));
+    box.append(...items.map((item) => reviewCard(item, before[item.reviewer], false)));
+    if (sent[i]) box.append(sentBackNode(sent[i]));
+    return box;
+  }).reverse();
+}
+
+function sentBackNode({ section, feedback }) {
+  const node = el("p", "sent-back");
+  node.append(el("b", "", `Sent back: ${LABELS[section]}`), feedback ? `\n${feedback}` : "");
+  return node;
+}
+
+async function openRecord(item) {
+  const record = await askLibrary(`/${item.id}`);
+  if (!record) return;
+  const dialog = $("#record");
+  const url = `${LIBRARY}/${item.id}`;
+  $("#record-title").textContent = titleOf(item);
+  $("#record-note").textContent = `${item.topic} \u00b7 ${LEVELS[item.absurdity]} \u00b7 ${formatDate(item.created)}`;
+  const body = [];
+  if (item.error !== null) body.push(el("p", "record-error", item.error));
+  body.push(...recordRounds(record), ...record.send_backs.filter((sent) => sent.section === "outline").map(sentBackNode));
+  $("#record-body").replaceChildren(...(body.length ? body : [el("p", "", "This paper has no reviews.")]));
+  for (const [button, ext] of [["#record-word", "docx"], ["#record-pdf", "pdf"]]) {
+    $(button).disabled = item.error !== null;
+    $(button).onclick = () => download(url, ext, item.file_name);
+  }
+  $("#record-preview").disabled = !record.paper.title;
+  $("#record-preview").onclick = () => {
+    if ($("#generate").disabled) { toast("Wait until the new paper is finished"); return; }
+    dialog.close();
+    reset();
+    paper = record.paper;
+    setFolded($(".preview-panel"), false);
+    showView("generator");
+    $("#viewer").scrollTop = 0;
+    renderChecks([]);
+    if (item.error === null) offerDownloads(url, item.file_name);
+  };
+  const remove = $("#record-delete");
+  remove.textContent = "Delete";
+  remove.onclick = async () => {
+    if (remove.textContent === "Delete") { remove.textContent = "Delete for good?"; return; }  // the second click deletes
+    dialog.close();
+    if (await askLibrary(`/${item.id}`, { method: "DELETE" })) toast("Paper deleted");
+    loadLibrary();
+  };
+  dialog.showModal();
+  $("#record-body").scrollTop = 0;
+  $("#record-title").focus();
 }
 
 $("#figure").addEventListener("change", (event) => {

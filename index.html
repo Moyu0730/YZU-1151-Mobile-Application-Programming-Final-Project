@@ -17,6 +17,10 @@
     <div class="seal" aria-hidden="true">BS</div>
     <h1>BS Paper Generator</h1>
   </div>
+  <nav class="views" aria-label="Pages">
+    <button type="button" data-view="generator" aria-current="page">Generator</button>
+    <button type="button" data-view="library">Library</button>
+  </nav>
   <button class="button button-ghost icon-button" type="button" popovertarget="controls" aria-label="Control Panel" title="Control Panel">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
       <path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>
@@ -138,7 +142,7 @@
   </div>
 </form>
 
-<main class="layout">
+<main class="layout" id="generator">
   <div class="col">
     <section class="panel" id="topic-panel" aria-labelledby="compose-title">
       <div class="panel-head">
@@ -172,14 +176,6 @@
         </fieldset>
         <button id="generate" class="button button-primary" type="submit">Generate</button>
       </form>
-    </section>
-
-    <section class="panel folded" id="history-panel" aria-labelledby="history-title" hidden>
-      <div class="panel-head">
-        <h2 id="history-title"><button class="fold" type="button" aria-expanded="false"><span class="chevron" aria-hidden="true"></span>History</button></h2>
-        <span id="history-count" class="topic-summary"></span>
-      </div>
-      <ul class="history" id="history" aria-label="Latest papers"></ul>
     </section>
 
     <section class="panel" aria-labelledby="pipeline-title">
@@ -272,6 +268,44 @@
   </section>
 </main>
 
+<!-- Every generated paper, from core/database.py. -->
+<main class="library" id="library" hidden>
+  <section class="panel" aria-labelledby="library-title">
+    <div class="panel-head">
+      <h2 id="library-title" tabindex="-1">Paper Library</h2>
+      <dl class="stats" id="stats"></dl>
+    </div>
+    <form class="filters" id="filters">
+      <input name="search" type="search" placeholder="Search titles and topics" aria-label="Search titles and topics">
+      <select name="absurdity" aria-label="Absurdity">
+        <option value="">Any absurdity</option><option value="deadpan">Deadpan</option><option value="odd">Odd</option><option value="unhinged">Unhinged</option>
+      </select>
+      <select name="status" aria-label="Status">
+        <option value="">Any status</option><option value="done">Finished</option><option value="failed">Failed</option>
+      </select>
+      <label><input name="starred" type="checkbox">Starred only</label>
+    </form>
+    <div class="papers">
+      <table>
+        <thead>
+          <tr>
+            <th><span class="visually-hidden">Star</span></th>
+            <th><button type="button" data-sort="title">Title</button></th>
+            <th><button type="button" data-sort="topic">Topic</button></th>
+            <th><button type="button" data-sort="absurdity">Absurdity</button></th>
+            <th><button type="button" data-sort="score">Score</button></th>
+            <th>Sent back</th>
+            <th aria-sort="descending"><button type="button" data-sort="created">Created</button></th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="papers"></tbody>
+      </table>
+      <p class="no-papers" id="no-papers" hidden></p>
+    </div>
+  </section>
+</main>
+
 <footer>Every paper here is entirely fictional</footer>
 
 <dialog id="advisor" aria-labelledby="advisor-title">
@@ -279,6 +313,20 @@
     <div class="dialog-head"><div class="seal" aria-hidden="true">✓</div><div><h2 id="advisor-title" tabindex="-1">Advisor review</h2><p id="advisor-note"></p></div></div>
     <div class="dialog-body" id="advisor-body"></div>
     <div class="dialog-foot" id="advisor-foot"></div>
+  </form>
+</dialog>
+
+<dialog id="record" aria-labelledby="record-title">
+  <form method="dialog">
+    <div class="dialog-head"><div class="seal" aria-hidden="true">BS</div><div><h2 id="record-title" tabindex="-1"></h2><p id="record-note"></p></div></div>
+    <div class="dialog-body" id="record-body"></div>
+    <div class="dialog-foot">
+      <button class="button button-ghost" id="record-delete" type="button"></button>
+      <button class="button button-ghost" id="record-word" type="button">Word</button>
+      <button class="button button-ghost" id="record-pdf" type="button">PDF</button>
+      <button class="button button-ghost" id="record-preview" type="button">Open preview</button>
+      <button class="button button-primary">Close</button>
+    </div>
   </form>
 </dialog>
 

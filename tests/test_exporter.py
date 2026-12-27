@@ -428,7 +428,7 @@ def test_keeps_the_latest_three_papers(paper: Paper, tmp_path: Path) -> None:
     left = {file.name for file in folder.iterdir()}
     kept = {f"Old {run}{suffix}" for run in (2, 3) for suffix in (".docx", ".pdf")}
     images = {name for run in (2, 3) for name in (f"chart_{run:032x}.png", f"{run:032x}")}
-    assert left == {"cats.docx", "cats.pdf", "cats.json", "notes.txt", "my photo.png"} | kept | images
+    assert left == {"cats.docx", "cats.pdf", "notes.txt", "my photo.png"} | kept | images
 
 
 @pytest.mark.usefixtures("fake_pdf")
