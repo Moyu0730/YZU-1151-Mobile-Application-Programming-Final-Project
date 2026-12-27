@@ -431,11 +431,12 @@ function ask(title, note, body, buttons) {
 }
 
 function feedbackField(placeholder) {
-  const wrap = el("div", "field");
-  const label = el("label", "", "Feedback for the agent (optional)");
+  const wrap = el("div", "field feedback");
+  const label = el("label", "", "Feedback for the agent");
+  label.append(el("small", "", "Optional"));
   const box = el("textarea");
   box.id = "advisor-feedback";
-  box.rows = 3;
+  box.rows = 2;  // grows with its text
   box.placeholder = placeholder;
   label.htmlFor = box.id;
   const suggestions = el("div", "suggestions");
