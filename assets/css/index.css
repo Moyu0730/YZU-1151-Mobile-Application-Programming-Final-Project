@@ -347,6 +347,7 @@ math { font-family: "Cambria Math", "STIX Two Math", math; }
 .sheet .figure, .sheet .table { margin: 8pt 0; }
 /* Centered on one line, justified on more. */
 .sheet .caption { font-size: 9pt; width: fit-content; margin: 5pt auto 0; text-align: justify; hyphens: auto; }
+.sheet .table .caption { margin: 0 auto 5pt; }
 .sheet figure img { display: block; width: 100%; height: auto; max-height: 90mm; object-fit: contain; }
 /* Tables: horizontal rules only, above and below the header and at the bottom. */
 .sheet table { width: 100%; border-collapse: collapse; font-size: 9pt; }

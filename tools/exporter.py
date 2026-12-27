@@ -227,7 +227,7 @@ def _bookmark(paragraph: Paragraph, name: str) -> None:
 
 
 def _add_text(paragraph: Paragraph, text: str, size: Pt) -> None:
-    """Add plain text; the numbers of citations, figures, tables and equations in it link to them."""
+    """Add plain text; citations, "Figure 2", "Table 1" and "Equation (1)" in it link to their target."""
     last = 0
     for start, end, name in links(text):
         if start > last:
@@ -511,23 +511,22 @@ def _column_width(document: Any) -> int:
     return int(page.page_width - page.left_margin - page.right_margin - COLUMN_GAP) // 2
 
 
-def _add_caption(document: Any, label: str, caption: str) -> None:
-    """Add "Figure 1. Caption" with the label in italics: centered on one line, justified on more."""
+def _add_caption(document: Any, label: str, caption: str, *, above: bool = False) -> Paragraph:
+    """Add "Figure 1. Caption", the label in italics: centered on one line, justified on more."""
     width = load_font(100).getlength(f"{label}. {caption}") / 100 * SMALL_SIZE
     align = WD_ALIGN_PARAGRAPH.CENTER if width < _column_width(document) else WD_ALIGN_PARAGRAPH.JUSTIFY
-    paragraph = _add_paragraph(document, align=align, space_before=CAPTION_GAP, space_after=BLOCK_GAP)
+    before, after = (BLOCK_GAP, CAPTION_GAP) if above else (CAPTION_GAP, BLOCK_GAP)
+    paragraph = _add_paragraph(document, align=align, space_before=before, space_after=after, keep_with_next=above)
     _add_run(paragraph, f"{label}. ", italic=True, size=SMALL_SIZE)
     _add_run(paragraph, caption, size=SMALL_SIZE)
+    return paragraph
 
 
 def _add_table(document: Any, number: int, table: Table) -> None:
     if not table.headers:
         _add_caption(document, table_label(number), table.caption)
         return
-    # A table has no space of its own above it.
-    spacer = _add_paragraph(document, keep_with_next=True)
-    spacer.paragraph_format.line_spacing = BLOCK_GAP
-    _bookmark(spacer, f"tab_{number}")
+    _bookmark(_add_caption(document, table_label(number), table.caption, above=True), f"tab_{number}")
     grid = document.add_table(rows=1, cols=len(table.headers))
     for column_index, (cell, header) in enumerate(zip(grid.rows[0].cells, table.headers, strict=True)):
         _populate_cell(cell, header, column_index, is_header=True)
@@ -535,11 +534,12 @@ def _add_table(document: Any, number: int, table: Table) -> None:
         for column_index, (cell, value) in enumerate(zip(grid.add_row().cells, row, strict=True)):
             _populate_cell(cell, value, column_index)
     _style_apa_table(grid)
-    for table_row in grid.rows:  # Word keeps a table and its caption together only when every row stays with the next
+    for table_row in grid.rows:  # the rows stay together, and with the space below
         for cell in table_row.cells:
             for paragraph in cell.paragraphs:
                 paragraph.paragraph_format.keep_with_next = True
-    _add_caption(document, table_label(number), table.caption)
+    # A table has no space of its own below it.
+    _add_paragraph(document).paragraph_format.line_spacing = BLOCK_GAP
 
 
 def _add_figure(document: Any, number: int, figure: Figure) -> None:

@@ -27,6 +27,7 @@ from core.paper import (
     Table,
     figure_label,
     keywords_line,
+    links,
     table_label,
 )
 from tools import exporter, word_layout
@@ -216,7 +217,8 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
     assert document.inline_shapes[0].width == pytest.approx(Cm(8.2), abs=Cm(0.05)), "one column wide"
 
     table_caption = paragraphs[texts.index(f"{table_label(1)}. Nap Metrics")]
-    assert table_caption._p.getprevious() is document.tables[0]._tbl, "the caption is below the table"
+    assert table_caption._p.getnext() is document.tables[0]._tbl, "the caption is above the table"
+    assert table_caption.paragraph_format.keep_with_next, "never apart from the table"
     assert len(document.tables) == 1
 
     table = document.tables[0]
@@ -241,6 +243,15 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
     assert any(run.italic and "Journal of Imaginary Results" in run.text for run in reference_paragraphs[0].runs)
 
 
+def test_a_link_takes_its_word_along() -> None:
+    text = "Figure 3, Figures 1 and 2, Table 1, Equation (2) [4]"
+    found = [(text[start:end], name) for start, end, name in links(text)]
+    assert found == [
+        ("Figure 3", "fig_3"), ("Figures 1", "fig_1"), ("2", "fig_2"), ("Table 1", "tab_1"),
+        ("Equation (2)", "eq_2"), ("[4]", "ref_4"),
+    ]  # fmt: skip
+
+
 @pytest.mark.usefixtures("fake_pdf")
 def test_numbers_link_to_their_target(paper: Paper, tmp_path: Path) -> None:
     paper.method = f"$$S=a/b$$\nas in Equation (1).\n{paper.method}"
@@ -252,8 +263,8 @@ def test_numbers_link_to_their_target(paper: Paper, tmp_path: Path) -> None:
     ]
     assert len(set(marks)) == len(marks)
     assert links == [
-        ("[1]", "ref_1"), ("[2]", "ref_2"), ("[3]", "ref_3"), ("(1)", "eq_1"), ("[4]", "ref_4"),
-        (f"[{MIN_REFERENCES}]", f"ref_{MIN_REFERENCES}"), ("1", "fig_1"), ("1", "tab_1"),
+        ("[1]", "ref_1"), ("[2]", "ref_2"), ("[3]", "ref_3"), ("Equation (1)", "eq_1"), ("[4]", "ref_4"),
+        (f"[{MIN_REFERENCES}]", f"ref_{MIN_REFERENCES}"), ("Figure 1", "fig_1"), ("Table 1", "tab_1"),
     ]  # fmt: skip
     assert {name for _, name in links} <= set(marks), "Figure 9 does not exist, so it is no link"
 
@@ -324,9 +335,8 @@ def test_prints_a_figure_after_the_paragraph_that_mentions_it(paper: Paper, tmp_
 
     start = texts.index("Figure 1 shows the naps.")
     assert texts[start + 1 : start + 4] == ["", "Figure 1. A Cat Napping", "Table 1 agrees."]  # "" holds the image
-    assert texts[start + 4] == ""  # the space above the table
-    assert texts[start + 5].startswith("Table 1. ")
-    assert paragraphs[start + 5].alignment == WD_ALIGN_PARAGRAPH.JUSTIFY, "it takes two lines"
+    assert texts[start + 4].startswith("Table 1. ")
+    assert paragraphs[start + 4].alignment == WD_ALIGN_PARAGRAPH.JUSTIFY, "it takes two lines"
 
 
 @pytest.mark.usefixtures("fake_pdf")
@@ -427,4 +437,4 @@ def test_title_and_headings_are_not_hyphenated(paper: Paper, tmp_path: Path) -> 
 def test_table_rows_stay_together(paper: Paper, tmp_path: Path) -> None:
     table = Document(export_paper(paper, str(tmp_path / "out"))[0]).tables[0]
     kept = [all(cell.paragraphs[0].paragraph_format.keep_with_next for cell in row.cells) for row in table.rows]
-    assert kept == [True] * len(table.rows), "the last row stays with the caption"
+    assert kept == [True] * len(table.rows), "no row goes to the next column alone"

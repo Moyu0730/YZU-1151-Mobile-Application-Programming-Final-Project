@@ -133,14 +133,14 @@ def mentioned(text: str, label: str) -> set[int]:
 
 
 def links(text: str) -> list[tuple[int, int, str]]:
-    """(start, end, target) of every number that refers to a part of the paper, such as fig_2 for "Figure 2"."""
+    """(start, end, target) of all that refers to a part of the paper: "Figure 2", or "Figures 1" and "3" in a list."""
     found = [(*match.span(), f"ref_{match[1]}") for match in re.finditer(r"\[(\d+)\]", text)]
-    found += [(*match.span(1), f"eq_{match[2]}") for match in re.finditer(r"\bEquation (\((\d+)\))", text)]
+    found += [(*match.span(), f"eq_{match[1]}") for match in re.finditer(r"\bEquation \((\d+)\)", text)]
     for label, name in ((FIGURE_LABEL, "fig"), (TABLE_LABEL, "tab")):
         for match in re.finditer(LISTED.format(label=label), text):
             found += [
-                (match.start(1) + number.start(), match.start(1) + number.end(), f"{name}_{number[0]}")
-                for number in re.finditer(r"\d+", match[1])
+                (match.start() + number.start(), match.start() + number.end(), f"{name}_{number[1]}")
+                for number in re.finditer(r"(?:^\D*)?(\d+)", match[0])
             ]
     return sorted(found)
 

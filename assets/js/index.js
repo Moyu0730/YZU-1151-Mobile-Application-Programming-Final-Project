@@ -380,7 +380,7 @@ function referenceNode(r, number) {
   return node;
 }
 
-// The numbers of citations, figures, tables and equations link to them, as links() in core/paper.py.
+// Citations, "Figure 2", "Table 1" and "Equation (1)" link to their target, as links() in core/paper.py.
 const LISTED = "(\\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\\d+)*)";
 const LINKED = new RegExp(`\\[(\\d+)\\]|\\bEquation \\((\\d+)\\)|\\b${FIGURE_LABEL}s? ${LISTED}|\\b${TABLE_LABEL}s? ${LISTED}`, "g");
 
@@ -392,14 +392,15 @@ function addLinks(root) {
       let last = 0;
       for (const match of node.data.matchAll(LINKED)) {
         const kind = ["ref", "eq", "fig", "tab"][match.slice(1).findIndex(Boolean)];
-        const from = match.index + match[0].search(/[[(\d]/);
-        for (const number of match[0].slice(from - match.index).matchAll(/[[(]\d+[\])]|\d+/g)) {
+        // The first link takes the word in front of its number along.
+        for (const number of match[0].matchAll(/^\D*\d+[\])]?|\d+/g)) {
+          const from = match.index + number.index;
           const id = `${kind}-${number[0].replace(/\D/g, "")}`;
           if (!root.querySelector(`#${id}`)) continue;
           const link = el("a", "", number[0]);
           link.href = `#${id}`;
-          parts.push(node.data.slice(last, from + number.index), link);
-          last = from + number.index + number[0].length;
+          parts.push(node.data.slice(last, from), link);
+          last = from + number[0].length;
         }
       }
       if (parts.length) node.replaceWith(...parts, node.data.slice(last));
@@ -407,7 +408,7 @@ function addLinks(root) {
   }
 }
 
-// "Figure 1. Caption", below a figure or table.
+// "Figure 1. Caption", below a figure or above a table.
 function captionNode(label, number, caption) {
   const line = el("div", "caption");
   line.append(el("i", "", `${label} ${number}.`), ` ${caption}`);
@@ -444,7 +445,7 @@ function tableNode({ caption, headers, rows }, number) {
   const tbody = el("tbody");
   rows.forEach((row) => { const tr = el("tr"); row.forEach((c) => tr.append(el("td", "", c))); tbody.append(tr); });
   table.append(thead, tbody);
-  wrap.append(table, captionNode(TABLE_LABEL, number, caption));
+  wrap.append(captionNode(TABLE_LABEL, number, caption), table);
   return wrap;
 }
 
