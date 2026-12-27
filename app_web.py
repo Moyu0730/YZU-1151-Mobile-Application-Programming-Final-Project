@@ -82,6 +82,9 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
         run.send("done", {})
     except Exception as error:
         run.send("failed", {"message": str(error) or type(error).__name__})
+    except asyncio.CancelledError:  # not an Exception: without this the page would wait forever
+        run.send("failed", {"message": "The run was cancelled"})
+        raise
     finally:
         run.finished = True
 

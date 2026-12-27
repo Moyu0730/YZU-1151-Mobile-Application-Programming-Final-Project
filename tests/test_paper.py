@@ -92,3 +92,16 @@ def test_web_preview_prints_the_same_strings() -> None:
     for text in shared:
         assert json.dumps(text) in script, f"assets/js/index.js is missing {json.dumps(text)} from core/paper.py"
     assert f"const BODY_SECTIONS = {json.dumps(list(BODY_SECTIONS))};" in script
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Illustration Of A Cat Resting On A Laptop", "Illustration of a Cat Resting on a Laptop"),
+        ("the warmth of keyboards: a review", "The Warmth of Keyboards: A Review"),
+        ("Why Cats Sit", "Why Cats Sit"),
+        ("laptop-seeking cats and the iPhone", "Laptop-Seeking Cats and the iPhone"),
+    ],
+)
+def test_title_case(text: str, expected: str) -> None:
+    assert paper_format.title_case(text) == expected

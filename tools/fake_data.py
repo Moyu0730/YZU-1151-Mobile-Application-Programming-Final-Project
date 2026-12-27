@@ -66,7 +66,7 @@ def _format_p(p_value: float) -> str:
     ),
 )
 def generate_fake_data(
-    topic: str, control_name: str = "Control", treatment_name: str = "Treatment", sample_size: int = 30
+    control_name: str = "Control", treatment_name: str = "Treatment", sample_size: int = 30
 ) -> dict[str, Any]:
     """Return the fabricated table and statistics for the Results section."""
     size = min(max(sample_size, MIN_SIZE), MAX_SIZE)
@@ -88,7 +88,7 @@ def generate_fake_data(
         for name, values in ((control_name, control), (treatment_name, treatment))
     ]
     return {
-        "caption": f"Descriptive statistics of {control_name} and {treatment_name} on {topic}",
+        "caption": f"Descriptive Statistics of the {control_name} and {treatment_name} Groups",
         "headers": ["Group", "n", "Mean", "SD"],
         "rows": rows,
         "statistics": f"t({df:.1f}) = {t:.2f}, {_format_p(p)}, Cohen's d = {effect:.2f}",

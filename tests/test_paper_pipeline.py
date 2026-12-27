@@ -1,9 +1,10 @@
 import asyncio
 import contextvars
 import json
-import sys
+from collections.abc import Callable
 from importlib import import_module
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -28,8 +29,17 @@ METADATA = {
         }
     ],
     "method_steps": ["Plant clouds", "Water them"],
-    "figure_captions": ["A Cloud in a Pot"],
+    "measure": "Cloud Growth Score",
+    "figure_captions": ["A Cloud In A Pot"],  # the pipeline fixes it to APA title case
 }
+
+
+class Fake:
+    def __init__(self, func: Callable[..., Any]) -> None:
+        self.func = func
+
+    def __call__(self, *args: Any) -> Any:
+        return self.func(*args)
 
 
 @pytest.mark.parametrize("revise", [False, True])
@@ -71,6 +81,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
                 assert " Write about " in prompt
             assert ("two independent groups, Control and Treatment, with n = " in prompt) == (self.name == "method")
+            assert ("The outcome is the Cloud Growth Score: define" in prompt) == (self.name == "method")
+            assert ("are of the Cloud Growth Score; name it" in prompt) == (self.name == "results")
             if self.name == "metadata":
                 # Run outside the workflow's context, so tasks it starts (MCP clients) are not cancelled at a pause.
                 assert len(contextvars.copy_context()) == 0
@@ -78,7 +90,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.statistics.startswith("t(")
                 return SimpleNamespace(text=f"```json\n{json.dumps(METADATA)}\n```")
             if self.name == "title":
-                return SimpleNamespace(text=f"Study of {paper.topic}")
+                return SimpleNamespace(text=f"study Of {paper.topic}")  # the pipeline fixes the case
             if self.name == "outline":
                 assert paper.title == "Study of Clouds"
                 return SimpleNamespace(text=f"Outline {feedback}".strip())
@@ -86,6 +98,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             if self.name in SECTIONS:
                 return SimpleNamespace(text=f"{self.name} {feedback}".strip())
             assert paper.conclusion == "conclusion"
+            assert "plain text without markdown" in prompt
+            assert "never ask for real sources" in prompt
             return SimpleNamespace(text=f"Revise\n{self.name} on {paper.method}")
 
     def check_paper(paper: Paper) -> list[str]:
@@ -99,16 +113,16 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
         return "output/paper.docx", "output/paper.pdf"
 
     names = ("strict", "savage", "off_topic")
-    agents = SimpleNamespace(
-        WRITERS={name: FakeAgent(name) for name in SECTIONS},
-        REVIEWERS=[FakeAgent(name) for name in names],
-        METADATA_WRITER=FakeAgent("metadata"),
-    )
-    monkeypatch.setattr(import_module("workflows.paper_pipeline"), "draw_chart", lambda table: CHART)
-    monkeypatch.setattr(import_module("workflows.paper_pipeline"), "draw_flowchart", lambda steps: FLOWCHART)
-    monkeypatch.setitem(sys.modules, "paper_agents", agents)
-    monkeypatch.setitem(sys.modules, "tools.checker", SimpleNamespace(check_paper=check_paper))
-    monkeypatch.setitem(sys.modules, "tools.exporter", SimpleNamespace(export_paper=export_paper))
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {name: FakeAgent(name) for name in SECTIONS})
+    monkeypatch.setattr(module, "REVIEWERS", [FakeAgent(name) for name in names])
+    monkeypatch.setattr(module, "METADATA_WRITER", FakeAgent("metadata"))
+    monkeypatch.setattr(module, "draw_chart", lambda table: CHART)
+    monkeypatch.setattr(module, "draw_flowchart", lambda steps: FLOWCHART)
+    # MAF hashes the functions the workflow reaches, closures included, and refuses to resume when the hash
+    # changes; these two record into `calls`, so they are wrapped in objects the hash leaves out.
+    monkeypatch.setattr(module, "check_paper", Fake(check_paper))
+    monkeypatch.setattr(module, "export_paper", Fake(export_paper))
 
     async def run() -> None:
         pipeline = find_pipeline()

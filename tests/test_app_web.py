@@ -94,3 +94,19 @@ def test_rejects_bad_requests(backend: Path) -> None:
             assert (await client.get("/api/papers/nope/events")).status_code == 404
 
     asyncio.run(scenario())
+
+
+def test_cancelled_run_tells_the_page() -> None:
+    class CancelledPipeline:
+        def run(self, *_: object, **__: object) -> Any:
+            async def stream() -> Any:
+                raise asyncio.CancelledError
+                yield
+
+            return stream()
+
+    run = app_web.Run()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(app_web.drive(run, CancelledPipeline(), Paper(topic="x")))  # type: ignore[arg-type]
+    assert run.events.get_nowait() == ("failed", {"message": "The run was cancelled"})
+    assert run.finished

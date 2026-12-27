@@ -25,9 +25,9 @@ def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 def tick_step(top: float) -> float:
-    """The smallest 1, 2 or 5 times a power of ten that covers `top` in at most TICKS steps."""
+    """The smallest 1, 2, 2.5 or 5 times a power of ten that covers `top` in at most TICKS steps."""
     magnitude = 10.0 ** math.floor(math.log10(top / TICKS))
-    return next(f * magnitude for f in (1, 2, 5, 10) if f * magnitude * TICKS >= top)
+    return next(f * magnitude for f in (1, 2, 2.5, 5, 10) if f * magnitude * TICKS >= top)
 
 
 def draw_chart(table: Table, out_dir: str = "output") -> Figure:

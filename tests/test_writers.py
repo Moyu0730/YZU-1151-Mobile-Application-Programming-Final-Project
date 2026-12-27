@@ -2,6 +2,7 @@ from agent_framework import Agent, FunctionTool
 
 from core.paper import SECTIONS
 from paper_agents import AGENT_TOOLS, METADATA_WRITER, REVIEWERS, WRITERS
+from paper_agents.writers import SERIOUS
 
 EXPECTED_WRITERS = {
     "title": "TitleWriter",
@@ -50,3 +51,13 @@ def test_agent_tools_cover_all_agents() -> None:
     assert all(isinstance(tool, FunctionTool) for tool in AGENT_TOOLS)
     expected = {f"ask_{agent.name.lower()}" for agent in [*WRITERS.values(), *REVIEWERS] if agent.name is not None}
     assert {tool.name for tool in AGENT_TOOLS} == expected
+
+
+def test_body_writers_keep_a_serious_voice() -> None:
+    for section in ["introduction", "related_work", "method", "results", "abstract", "conclusion"]:
+        instructions = str(WRITERS[section].default_options.get("instructions"))
+        assert SERIOUS in instructions, section
+        assert "humorous academic exercise" not in instructions
+    results = str(WRITERS["results"].default_options.get("instructions"))
+    assert "plain text" in results
+    assert "in italics" not in results

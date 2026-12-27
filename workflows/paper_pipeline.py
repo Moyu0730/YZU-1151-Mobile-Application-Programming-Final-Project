@@ -5,14 +5,16 @@ import contextvars
 import json
 from collections.abc import Callable
 from dataclasses import asdict
-from importlib import import_module
 from typing import Any, cast
 
 from agent_framework import RunContext, step, workflow
 
-from core.paper import Paper, Table, figure_label, table_label
+from core.paper import Paper, Table, figure_label, table_label, title_case
 from core.progress import report
+from paper_agents import METADATA_WRITER, REVIEWERS, WRITERS
 from tools.chart import draw_chart, draw_flowchart
+from tools.checker import check_paper
+from tools.exporter import export_paper
 from tools.fake_data import generate_fake_data
 from workflows.outline_flow import outline_flow
 from workflows.review_flow import REVIEWER_NAMES, review_flow
@@ -30,7 +32,7 @@ def figure_labels(paper: Paper, section: str) -> str:
 
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     """Use the same writer for the initial draft and advisor revisions."""
-    agent = import_module("paper_agents").WRITERS[section]
+    agent = WRITERS[section]
     prompt = f"Write only the {section} in English."
     if section in SECTION_WORDS:
         prompt += f" Write about {SECTION_WORDS[section]} words."
@@ -38,6 +40,8 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
         rows = paper.tables[0].rows
         groups = " and ".join(row[0] for row in rows)
         prompt += f"\nThe study compares two independent groups, {groups}, with n = {rows[0][1]} in each group."
+    if section == "method" and paper.measure:
+        prompt += f"\nThe outcome is the {paper.measure}: define how it is scored from the observations."
     if section == "method" and paper.method_steps:
         steps = " ".join(f"{number}. {step}" for number, step in enumerate(paper.method_steps, start=1))
         prompt += f"\nDescribe these steps in this order and refer to {figure_labels(paper, 'method')}: {steps}"
@@ -46,6 +50,8 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
             f"\nReport exactly these statistics as plain text (the exporter sets the italics): {paper.statistics}"
             f"\nRefer to {table_label(1)} and {figure_labels(paper, 'results')}."
         )
+    if section == "results" and paper.measure:
+        prompt += f"\nThe Mean and SD in {table_label(1)} are of the {paper.measure}; name it when you report them."
     if section == "related_work":
         prompt += "\nCite every reference of the paper at least once."
     if paper.references:
@@ -57,18 +63,20 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     if feedback:
         prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
     response = await agent.run(prompt)
-    return str(response.text).strip()
+    text = str(response.text).strip()
+    return title_case(text) if section == "title" else text
 
 
 async def fill_metadata(paper: Paper) -> Paper:
     """Add the fake table, the metadata writer's fields, the Method flowchart (Figure 1) and the chart (Figure 2)."""
     fake_data = cast(Callable[..., dict[str, Any]], generate_fake_data.func)  # the plain function under @tool
-    data = fake_data(topic=paper.topic)
+    data = fake_data()
     table = Table(data["caption"], data["headers"], data["rows"])
     paper = Paper.from_dict({**paper.to_dict(), "tables": [asdict(table)], "statistics": data["statistics"]})
-    agent = import_module("paper_agents").METADATA_WRITER
+    agent = METADATA_WRITER
     prompt = (
-        "Write the authors, keywords, references, method steps and figure captions of the paper as one JSON object."
+        "Write the authors, keywords, references, measure, method steps and figure captions of the paper"
+        " as one JSON object."
         f"\nPaper: {json.dumps(paper.to_dict())}"
     )
 
@@ -82,7 +90,7 @@ async def fill_metadata(paper: Paper) -> Paper:
     # An invalid reply raises here, so the run fails with the reason.
     reply = json.loads(str(response.text).strip().removeprefix("```json").removesuffix("```"))
     captions = zip(paper.figures, reply["figure_captions"], strict=True)
-    uploaded = [{**asdict(figure), "caption": caption} for figure, caption in captions]
+    uploaded = [{**asdict(figure), "caption": title_case(caption)} for figure, caption in captions]
     flowchart = await asyncio.to_thread(draw_flowchart, reply["method_steps"])
     chart = await asyncio.to_thread(draw_chart, table)
     return Paper.from_dict(
@@ -91,6 +99,7 @@ async def fill_metadata(paper: Paper) -> Paper:
             "authors": reply["authors"],
             "keywords": reply["keywords"],
             "references": reply["references"],
+            "measure": reply["measure"],
             "method_steps": reply["method_steps"],
             "figures": [asdict(flowchart), asdict(chart), *uploaded],
         }
@@ -99,9 +108,11 @@ async def fill_metadata(paper: Paper) -> Paper:
 
 async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
     """Map the team's ordered reviewer list to the names used by the web page."""
-    agent = import_module("paper_agents").REVIEWERS[REVIEWER_NAMES.index(name)]
+    agent = REVIEWERS[REVIEWER_NAMES.index(name)]
     response = await agent.run(
-        "Review the paper in English. Start with a short verdict on the first line, "
+        "Review the paper in English, as plain text without markdown (the page shows it as is). "
+        "Its journals, authors and data are invented on purpose: judge it as if they were real "
+        "and never ask for real sources. Start with a short verdict on the first line, "
         f"then give your comments on the following lines.\nPaper: {json.dumps(paper.to_dict())}"
     )
     verdict, _, comments = str(response.text).strip().partition("\n")
@@ -112,8 +123,7 @@ async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
 async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str]:
     await report(ctx, "stage", {"stage": "export", "state": "running"})
     await report(ctx, "agent", {"agent": "checker", "state": "running"})
-    checker = import_module("tools.checker")
-    errors = await asyncio.to_thread(checker.check_paper, paper)
+    errors = await asyncio.to_thread(check_paper, paper)
     checks = [{"label": error, "ok": False} for error in errors] or [{"label": "Paper format", "ok": True}]
     await report(ctx, "checks", {"checks": checks})
     await report(ctx, "agent", {"agent": "checker", "state": "done"})
@@ -121,8 +131,7 @@ async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str
         raise ValueError("\n".join(errors))
 
     await report(ctx, "agent", {"agent": "exporter", "state": "running"})
-    exporter = import_module("tools.exporter")
-    paths: tuple[str, str] = await asyncio.to_thread(exporter.export_paper, paper)
+    paths = await asyncio.to_thread(export_paper, paper)
     await report(ctx, "agent", {"agent": "exporter", "state": "done"})
     await report(ctx, "stage", {"stage": "export", "state": "done"})
     return paths
