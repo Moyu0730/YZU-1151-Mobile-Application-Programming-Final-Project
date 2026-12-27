@@ -120,7 +120,7 @@ def _clean(body: str) -> str:
         changed, body = body, re.sub(r"\\d?frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)", body)
     for command, sign in LATEX.items():
         body = body.replace(command, sign)
-    body = body.replace("\\", "").replace("{", "(").replace("}", ")")
+    body = body.replace("\\", "").translate(str.maketrans("[]{}", "()()"))
     return re.sub(r"\s+", "", body).rstrip(".,;")
 
 

@@ -39,5 +39,6 @@ def test_tidy() -> None:
     text = r"We use $$S = \frac{f}{F} \times 100$$, where $ S $ is it."
     assert tidy(text) == "We use\n$$S=(f)/(F)\u00d7100$$\nwhere $S$ is it."
     assert tidy(r"\[a = b.\]" + "\n\nThen \\(n_T = 30\\).") == "$$a=b$$\n\nThen $n_T=30$."
+    assert tidy("$$S=100*[(a-4)/24]$$") == "$$S=100\u00d7((a-4)/24)$$"
     assert tidy("(M = 5.21), t(55) = 4.1, p < .001") == "(M=5.21), t(55)=4.1, p<.001"
     assert tidy("It costs $5 and $6 more.") == "It costs $5 and $6 more."

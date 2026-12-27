@@ -33,7 +33,7 @@ EQUATION_NOTES = (
     "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
     "100. Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
     "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
-    "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, brackets "
+    "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, only () "
     "to group, no LaTeX commands, no words and no spaces, such as $$S=100*(w_1*a/A+w_2*b/B)$$. Define every "
     "symbol in the text after its equation, each between single $ signs, such as $M_T$. "
     "Do not repeat a formula in words."
