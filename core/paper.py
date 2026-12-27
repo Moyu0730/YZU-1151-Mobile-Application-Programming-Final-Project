@@ -30,6 +30,9 @@ ABSTRACT_WORDS = (150, 250)
 KEYWORD_COUNT = (3, 5)
 TOTAL_WORDS = (1500, 3000)  # abstract plus the body sections
 MIN_REFERENCES = 3
+# APA title case keeps these lowercase unless they start the title or follow a colon.
+ARTICLES_AND_CONJUNCTIONS = ("a", "an", "the", "and", "as", "but", "for", "if", "nor", "or", "so", "yet")
+MINOR_WORDS = frozenset([*ARTICLES_AND_CONJUNCTIONS, "at", "by", "in", "of", "off", "on", "per", "to", "up", "via"])
 
 
 @dataclass
@@ -81,6 +84,7 @@ class Paper:
     references: list[Reference] = field(default_factory=list)
     statistics: str = ""  # the fake t-test line the Results writer must report exactly
     method_steps: list[str] = field(default_factory=list)  # the procedure the Method flowchart shows
+    measure: str = ""  # the outcome score Table 1 reports, defined in the Method
     reviews: dict[str, str] = field(default_factory=dict)
     retries: dict[str, int] = field(default_factory=dict)
 
@@ -108,3 +112,12 @@ def figure_label(number: int) -> str:
 
 def table_label(number: int) -> str:
     return f"{TABLE_LABEL} {number}"
+
+
+def title_case(text: str) -> str:
+    """APA title case: minor words stay lowercase, every other word starts with a capital."""
+    words: list[str] = []
+    for word in text.split(" "):
+        starts = not words or words[-1].endswith(":")
+        words.append(word.lower() if word.lower() in MINOR_WORDS and not starts else word[:1].upper() + word[1:])
+    return " ".join(words)

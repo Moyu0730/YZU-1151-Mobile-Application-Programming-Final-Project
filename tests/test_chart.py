@@ -40,6 +40,6 @@ def test_draw_flowchart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         assert second.height > first.height  # a long step wraps instead of running out of its box
 
 
-@pytest.mark.parametrize(("top", "step"), [(62.5, 20), (100, 20), (7, 2), (0.9, 0.2)])
+@pytest.mark.parametrize(("top", "step"), [(62.5, 20), (100, 20), (100.1, 25), (7, 2), (0.9, 0.2)])
 def test_tick_step(top: float, step: float) -> None:
     assert tick_step(top) == pytest.approx(step)
