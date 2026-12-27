@@ -61,8 +61,8 @@ def _format_p(p_value: float) -> str:
 @tool(
     name="generate_fake_data",
     description=(
-        "Fabricate the results of a two-group experiment: a table (caption, headers, rows) and a Welch t-test "
-        "that is always significant at p < .05. All numbers are fictional."
+        "Fabricate the results of a two-group experiment: a table (caption, headers, rows), every score "
+        "and a Welch t-test that is always significant at p < .05. All numbers are fictional."
     ),
 )
 def generate_fake_data(
@@ -74,8 +74,8 @@ def generate_fake_data(
     for _ in range(MAX_ATTEMPTS):
         spread = rng.uniform(5, 15)
         base = rng.uniform(40, 80)
-        control = [rng.gauss(base, spread) for _ in range(size)]
-        treatment = [rng.gauss(base + rng.uniform(0.8, 1.5) * spread, spread) for _ in range(size)]
+        control = [round(rng.gauss(base, spread), 2) for _ in range(size)]
+        treatment = [round(rng.gauss(base + rng.uniform(0.8, 1.5) * spread, spread), 2) for _ in range(size)]
         t, df, p = welch_test(treatment, control)
         if p < ALPHA:
             break
@@ -91,6 +91,7 @@ def generate_fake_data(
         "caption": f"Descriptive Statistics of the {control_name} and {treatment_name} Groups",
         "headers": ["Group", "n", "Mean", "SD"],
         "rows": rows,
+        "values": {control_name: control, treatment_name: treatment},  # every score, for the figures
         "statistics": f"t({df:.1f}) = {t:.2f}, {_format_p(p)}, Cohen's d = {effect:.2f}",
         "significance": "p < .05",
         "p_value": p,

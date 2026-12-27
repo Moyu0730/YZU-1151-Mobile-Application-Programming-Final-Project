@@ -12,7 +12,7 @@ from agent_framework import RunContext, step, workflow
 from core.paper import Paper, Table, figure_label, table_label, title_case
 from core.progress import report
 from paper_agents import METADATA_WRITER, REVIEWERS, WRITERS
-from tools.chart import draw_chart, draw_flowchart
+from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
 from tools.checker import check_paper
 from tools.citation import sort_references
 from tools.exporter import export_paper
@@ -28,7 +28,7 @@ SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "resul
 def figure_labels(paper: Paper, section: str) -> str:
     """The labels of the figures printed after `section`, numbered in the order of the whole paper."""
     numbers = [number for number, figure in enumerate(paper.figures, start=1) if figure.section == section]
-    return " and ".join(figure_label(number) for number in numbers)
+    return ", ".join(figure_label(number) for number in numbers)
 
 
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
@@ -49,7 +49,7 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     if section == "results":
         prompt += (
             f"\nReport exactly these statistics as plain text (the exporter sets the italics): {paper.statistics}"
-            f"\nRefer to {table_label(1)} and {figure_labels(paper, 'results')}."
+            f"\nRefer to {table_label(1)} and to every one of these figures: {figure_labels(paper, 'results')}."
         )
     if section == "results" and paper.measure:
         prompt += f"\nThe Mean and SD in {table_label(1)} are of the {paper.measure}; name it when you report them."
@@ -71,7 +71,7 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
 
 
 async def fill_metadata(paper: Paper) -> Paper:
-    """Add the fake table, the metadata writer's fields, the Method flowchart (Figure 1) and the chart (Figure 2)."""
+    """Add the fake table, the metadata writer's fields and the figures: two for the Method, three for the Results."""
     fake_data = cast(Callable[..., dict[str, Any]], generate_fake_data.func)  # the plain function under @tool
     data = fake_data()
     table = Table(data["caption"], data["headers"], data["rows"])
@@ -94,8 +94,13 @@ async def fill_metadata(paper: Paper) -> Paper:
     reply = json.loads(str(response.text).strip().removeprefix("```json").removesuffix("```"))
     captions = zip(paper.figures, reply["figure_captions"], strict=True)
     uploaded = [{**asdict(figure), "caption": title_case(caption)} for figure, caption in captions]
-    flowchart = await asyncio.to_thread(draw_flowchart, reply["method_steps"])
-    chart = await asyncio.to_thread(draw_chart, table)
+    drawn = [
+        await asyncio.to_thread(draw_flowchart, reply["method_steps"]),
+        await asyncio.to_thread(draw_allocation, table, reply["measure"]),
+        await asyncio.to_thread(draw_chart, table),
+        await asyncio.to_thread(draw_distribution, data["values"]),
+        await asyncio.to_thread(draw_cumulative, data["values"]),
+    ]
     paper = Paper.from_dict(
         {
             **paper.to_dict(),
@@ -104,7 +109,7 @@ async def fill_metadata(paper: Paper) -> Paper:
             "references": reply["references"],
             "measure": reply["measure"],
             "method_steps": reply["method_steps"],
-            "figures": [asdict(flowchart), asdict(chart), *uploaded],
+            "figures": [*(asdict(figure) for figure in drawn), *uploaded],
         }
     )
     paper.references = sort_references(paper.references)  # the web preview prints them in this order

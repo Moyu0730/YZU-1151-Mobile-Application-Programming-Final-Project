@@ -313,11 +313,36 @@ dialog::backdrop { background: rgba(29, 34, 48, .45); }
 .dialog-head h2 { margin: 0; font-size: 17px; }
 .dialog-body { padding: 18px 22px; max-height: 60vh; overflow: auto; }
 .dialog-foot { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
-.outline-box { white-space: pre-line; font-family: var(--serif); background: var(--paper); border-radius: var(--radius-sm); padding: 12px 14px; margin: 0 0 14px; }
-.review-card { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 10px; }
-.review-card header { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
-.review-card p { margin: 0; font-size: 14px; }
-.verdict { margin-left: auto; font-size: 12px; font-weight: 400; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+.dialog-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.dialog-head h2:focus { outline: none; }  /* focused by script only, so a stray Enter approves nothing */
+dialog:has(.review-columns) { width: min(1080px, calc(100vw - 32px)); }
+.dialog-body:has(.review-columns) { padding: 0; overflow: hidden; }
+.review-columns { display: grid; grid-template-columns: 1fr 1fr; height: 60vh; }
+.review-comments, .review-decision { padding: 18px 22px; overflow: auto; }
+.review-comments { background: var(--paper); border-right: 1px solid var(--line); }
+.outline-box { font-family: var(--serif); background: var(--paper); border-radius: var(--radius-sm); padding: 12px 16px; max-height: 38vh; overflow: auto; }
+.outline-box h3 { margin: 12px 0 2px; font-size: 15px; }
+.outline-box h3:first-child { margin-top: 0; }
+.outline-point { margin: 0 0 2px; padding-left: 14px; position: relative; font-size: 14px; }
+.outline-point::before { content: ""; position: absolute; left: 2px; top: .65em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: .6; }
+.review-card { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 10px; background: var(--surface); }
+.review-card h3 { margin: 0 0 4px; font-size: 14px; }
+.review-card p { margin: 0; font-size: 14px; white-space: pre-line; }
+.review-card .verdict { font-weight: 600; color: var(--accent); margin-bottom: 4px; }
+.review-card .button { margin-top: 8px; padding: 4px 10px; font-size: 12px; }
+.section-picker { border: 0; padding: 0; margin: 0; min-width: 0; }
+.section-picker legend { padding: 0; margin-bottom: 8px; }
+.section-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.section-options label { position: relative; display: flex; align-items: center; gap: 6px; padding: 7px 10px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13px; color: var(--ink); cursor: pointer; }
+.section-options input { position: absolute; opacity: 0; }
+.section-options small { margin-left: auto; color: var(--muted); }
+.section-options label:hover { border-color: var(--muted); }
+.section-options label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.section-options label:has(:focus-visible) { outline: 2px solid var(--run); outline-offset: 2px; }
+.section-options label:has(:disabled) { opacity: .45; cursor: not-allowed; }
+.section-text { margin-top: 10px; height: 18vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; font: 14px/1.5 var(--serif); }
+.section-text p { margin: 0 0 8px; }
+.section-text .hint { color: var(--muted); }
 .field { margin-top: 14px; }
 
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface);
@@ -334,6 +359,13 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .sheet { padding: 72px 24px 48px; min-height: 0; }
   .page-header { left: 24px; right: 24px; }
   .columns { columns: 1; }
+  dialog[open] { display: flex; }
+  dialog form { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+  .dialog-body, .dialog-body:has(.review-columns) { overflow: auto; max-height: none; min-height: 0; }
+  .review-columns { grid-template-columns: 1fr; height: auto; }
+  .review-comments { border-right: 0; border-bottom: 1px solid var(--line); }
+  .review-comments, .review-decision { padding: 14px; overflow: visible; }
+  .dialog-foot .button { flex: 1; }
   .sheet-wrap { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {

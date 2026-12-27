@@ -5,6 +5,7 @@ const API = "/api/papers";
 const MAX_RETRY = 2;
 const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction", related_work: "Related Work", method: "Method",
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
+const REVIEWERS = { strict: "Strict reviewer", savage: "Savage reviewer", off_topic: "Off-topic reviewer" };
 const REDO_SECTIONS = ["introduction", "related_work", "method", "results", "abstract", "conclusion"];
 
 // Paper Format is a two-column journal layout (README). These mirror core/paper.py; tests/test_paper.py fails if they drift apart.
@@ -224,22 +225,26 @@ function renderPaper() {
 }
 
 // ---------- Advisor (human-in-the-loop) ----------
-function ask(title, body, buttons) {
+function ask(title, note, body, buttons) {
   const dialog = $("#advisor");
   $("#advisor-title").textContent = title;
+  $("#advisor-note").textContent = note;
   $("#advisor-body").replaceChildren(...body);
   const foot = $("#advisor-foot");
   foot.replaceChildren();
   return new Promise((resolve) => {
+    // The run waits for this answer, so Escape must not lose the dialog.
+    dialog.onclose = () => dialog.showModal();
     for (const { label, cls, disabled, value } of buttons) {
       const button = el("button", `button ${cls}`, label);
       button.type = "button";
       button.disabled = Boolean(disabled);
-      button.addEventListener("click", () => { dialog.close(); resolve(value()); });
+      button.addEventListener("click", () => { dialog.onclose = null; dialog.close(); resolve(value()); });
       foot.append(button);
     }
     dialog.showModal();
-    foot.lastChild.focus();
+    $("#advisor-body").scrollTop = 0;
+    $("#advisor-title").focus();  // not a button: a stray Enter must not approve the paper
   });
 }
 
@@ -248,7 +253,7 @@ function feedbackField(placeholder) {
   const label = el("label", "", "Feedback for the agent (optional)");
   const box = el("textarea");
   box.id = "advisor-feedback";
-  box.rows = 2;
+  box.rows = 3;
   box.placeholder = placeholder;
   label.htmlFor = box.id;
   wrap.append(label, box);
@@ -256,12 +261,21 @@ function feedbackField(placeholder) {
 }
 
 const used = (section) => paper?.retries?.[section] ?? 0;
+let lastSentBack = null;  // the section the advisor sent back in the previous round
+
+// The outline is plain text: a section name per line, its points on lines that start with a hyphen.
+function outlineNode(text) {
+  const box = el("div", "outline-box");
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    box.append(line.startsWith("-") ? el("p", "outline-point", line.replace(/^-\s*/, "")) : el("h3", "", line));
+  }
+  return box;
+}
 
 function reviewOutline() {
   const left = MAX_RETRY - used("outline");
-  return ask("Advisor review: outline", [
-    el("p", "", `Title: ${paper?.title ?? ""}`),
-    el("pre", "outline-box", paper?.outline ?? ""),
+  return ask("Review the outline", paper?.title ?? "", [
+    outlineNode(paper?.outline ?? ""),
     feedbackField("e.g. Make it even more absurd"),
   ], [
     { label: `Send back (${left} left)`, cls: "button-warn", disabled: left <= 0,
@@ -270,37 +284,75 @@ function reviewOutline() {
   ]);
 }
 
-function reviewPaper(reviews) {
-  const cards = reviews.map(({ reviewer, verdict, text }) => {
-    const card = el("article", "review-card");
-    const head = el("header", "", reviewer);
-    if (verdict) head.append(el("span", "verdict", verdict));
-    card.append(head, el("p", "", text));
-    return card;
+function reviewCard({ reviewer, verdict, text }) {
+  const card = el("article", "review-card");
+  card.append(el("h3", "", REVIEWERS[reviewer] ?? reviewer));
+  if (verdict) card.append(el("p", "verdict", verdict));
+  card.append(el("p", "", text));
+  const use = el("button", "button button-ghost", "Add to feedback");
+  use.type = "button";
+  use.addEventListener("click", () => {
+    const box = $("#advisor-feedback");
+    box.value = [box.value.trim(), text].filter(Boolean).join("\n\n");
+    box.focus();
   });
-  const pick = el("div", "field");
-  const label = el("label", "", "Which section should be rewritten?");
-  const select = el("select");
-  select.id = "redo-section";
-  label.htmlFor = select.id;
-  for (const s of REDO_SECTIONS) {
-    const option = el("option", "", `${LABELS[s]} (sent back ${used(s)}/${MAX_RETRY})`);
-    option.value = s;
-    option.disabled = used(s) >= MAX_RETRY;
-    select.append(option);
+  card.append(use);
+  return card;
+}
+
+// One button per section; picking one shows its text, so the advisor sees what would be rewritten.
+function sectionPicker(onPick) {
+  const wrap = el("fieldset", "field section-picker");
+  const text = el("div", "section-text");
+  const options = el("div", "section-options");
+  for (const section of REDO_SECTIONS) {
+    const label = el("label");
+    const input = el("input");
+    input.type = "radio";
+    input.name = "redo-section";
+    input.value = section;
+    input.disabled = used(section) >= MAX_RETRY;
+    input.addEventListener("change", () => {
+      text.replaceChildren();
+      paragraphs(text, paper?.[section] ?? "");
+      text.scrollTop = 0;
+      onPick(section);
+    });
+    label.append(input, LABELS[section], el("small", "", `${used(section)}/${MAX_RETRY}`));
+    label.title = `Sent back ${used(section)} of ${MAX_RETRY} times`;
+    options.append(label);
   }
-  const firstOpen = [...select.options].find((o) => !o.disabled);
-  if (firstOpen) select.value = firstOpen.value;
-  pick.append(label, select);
-  return ask("Advisor review: reviewer comments", [...cards, pick, feedbackField("e.g. Make the effect size smaller so nobody notices")], [
-    { label: "Send this section back", cls: "button-warn", disabled: !firstOpen,
-      value: () => ({ action: "redo", section: select.value, feedback: $("#advisor-feedback").value }) },
+  text.append(el("p", "hint", "Pick a section to read it here."));
+  text.tabIndex = 0;  // scrollable, so the keyboard must reach it
+  wrap.append(el("legend", "", "Which section should be rewritten?"), options, text);
+  return wrap;
+}
+
+function reviewPaper(reviews) {
+  const comments = el("section", "review-comments");
+  comments.append(...reviews.map(reviewCard));
+  const decision = el("section", "review-decision");
+  let picked = null;
+  decision.append(sectionPicker((section) => {
+    picked = section;
+    const button = $("#advisor-foot .button-warn");
+    button.disabled = false;
+    button.textContent = `Send back ${LABELS[section]}`;
+  }), feedbackField("e.g. Make the effect size smaller so nobody notices"));
+  const columns = el("div", "review-columns");
+  columns.append(comments, decision);
+  const note = lastSentBack ? `${LABELS[lastSentBack]} was rewritten. These comments are about the new version.`
+                            : "Approve the paper, or send one section back.";
+  return ask("Review the paper", note, [columns], [
+    { label: "Send back a section", cls: "button-warn", disabled: true,
+      value: () => ({ action: "redo", section: picked, feedback: $("#advisor-feedback").value }) },
     { label: "Approve and export", cls: "button-ok", value: () => ({ action: "approve" }) },
   ]);
 }
 
 async function answer(id, request) {
   const decision = request.kind === "outline" ? await reviewOutline() : await reviewPaper(request.reviews ?? []);
+  lastSentBack = request.kind === "review" && decision.action === "redo" ? decision.section : null;
   log(decision.action === "approve" ? "Advisor: approved" : `Advisor: sent back ${LABELS[decision.section]}`);
   const response = await fetch(`${API}/${encodeURIComponent(id)}/responses`, {
     method: "POST",

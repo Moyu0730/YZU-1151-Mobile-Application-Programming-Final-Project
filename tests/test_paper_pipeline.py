@@ -13,6 +13,9 @@ from core.paper import SECTIONS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
 CHART = Figure("Mean Scores", "output/chart.png")
+DISTRIBUTION = Figure("Distribution", "output/distribution.png")
+CUMULATIVE = Figure("Cumulative", "output/cumulative.png")
+ALLOCATION = Figure("Allocation", "output/allocation.png", section="method")
 FLOWCHART = Figure("Flowchart", "output/flowchart.png", section="method")
 METADATA = {
     "authors": [{"name": "Quill Wafflequark", "affiliation": "University of Nowhere"}],
@@ -69,14 +72,15 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.figures == [UPLOADED]
                 assert not paper.references
             else:
-                assert paper.figures == [FLOWCHART, CHART, Figure("A Cloud in a Pot", UPLOADED.path)]
+                drawn = [FLOWCHART, ALLOCATION, CHART, DISTRIBUTION, CUMULATIVE]
+                assert paper.figures == [*drawn, Figure("A Cloud in a Pot", UPLOADED.path)]
                 assert paper.keywords == METADATA["keywords"]
                 assert ("Cite only the references of the paper" in prompt) == (self.name in SECTIONS)
             assert ("Report exactly these statistics as plain text (the exporter sets the italics): t(" in prompt) == (
                 self.name == "results"
             )
-            assert ("Refer to Table 1 and Figure 2 and Figure 3." in prompt) == (self.name == "results")
-            method_line = "refer to Figure 1: 1. Plant clouds 2. Water them"
+            assert ("these figures: Figure 3, Figure 4, Figure 5, Figure 6." in prompt) == (self.name == "results")
+            method_line = "refer to Figure 1, Figure 2: 1. Plant clouds 2. Water them"
             assert (method_line in prompt) == (self.name == "method")
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
@@ -124,6 +128,9 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
     monkeypatch.setattr(module, "METADATA_WRITER", FakeAgent("metadata"))
     monkeypatch.setattr(module, "draw_chart", lambda table: CHART)
     monkeypatch.setattr(module, "draw_flowchart", lambda steps: FLOWCHART)
+    monkeypatch.setattr(module, "draw_allocation", lambda table, measure: ALLOCATION)
+    monkeypatch.setattr(module, "draw_distribution", lambda values: DISTRIBUTION)
+    monkeypatch.setattr(module, "draw_cumulative", lambda values: CUMULATIVE)
     # MAF hashes the functions the workflow reaches, closures included, and refuses to resume when the hash
     # changes; these two record into `calls`, so they are wrapped in objects the hash leaves out.
     monkeypatch.setattr(module, "check_paper", Fake(check_paper))

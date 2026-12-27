@@ -3,9 +3,19 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from core.paper import Table
+from core.paper import Table, title_case
 from tools import chart
-from tools.chart import FLOW_WIDTH, GRAY, SIZE, draw_chart, draw_flowchart, tick_step
+from tools.chart import (
+    FLOW_WIDTH,
+    GRAY,
+    SIZE,
+    draw_allocation,
+    draw_chart,
+    draw_cumulative,
+    draw_distribution,
+    draw_flowchart,
+    tick_step,
+)
 
 TABLE = Table(
     "Scores", ["Group", "n", "Mean", "SD"], [["Control", "30", "46.16", "9.96"], ["Treatment", "30", "54.45", "8.05"]]
@@ -25,6 +35,23 @@ def test_draw_chart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         colors = image.getcolors(SIZE[0] * SIZE[1])
         assert colors is not None
         assert GRAY in {color for _, color in colors}
+
+
+def test_draws_the_scores_and_the_allocation(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(chart, "ROOT", tmp_path)
+    values = {"Control": [-3.0, 12.5, 40.0, 41.5, 60.0], "Treatment": [35.0, 52.0, 55.5, 70.0, 101.0]}
+    figures = [draw_distribution(values), draw_cumulative(values), draw_allocation(TABLE, "Nap Score")]
+
+    assert [(figure.caption, figure.section) for figure in figures] == [
+        ("Distribution of the Control and Treatment Scores", "results"),
+        ("Cumulative Proportion of the Control and Treatment Scores", "results"),
+        ("Allocation of the Sample to the Groups", "method"),
+    ]
+    for figure in figures:
+        assert figure.caption == title_case(figure.caption)  # the checker requires it
+        with Image.open(tmp_path / figure.path) as image:
+            assert image.width == SIZE[0]
+            assert len(image.getcolors(SIZE[0] * SIZE[1]) or []) > 1
 
 
 def test_draw_flowchart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

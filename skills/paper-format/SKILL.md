@@ -40,10 +40,10 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 - Title and authors: full width, flush left: the title bold in title case; the authors bold (`A`, `A and B`, `A, B, and C`); then each affiliation on its own line. With more than one affiliation, every author and affiliation carries a superscript number.
 - Abstract: full width: `HEADINGS["abstract"]`, one paragraph, then `keywords_line(keywords)` with the label in bold.
 - Text: two columns: `HEADINGS[name]` (numbered, bold, flush left) for each section in `BODY_SECTIONS` order, each followed by its paragraphs.
-- Figures: one column wide, after their `Figure.section` (the flowchart after the Method, the others inside Results), numbered from 1 across the paper; the caption is below the figure: `figure_label(n)` and a period in bold, then the caption in title case ("**Figure 1.** Flowchart of the Study Procedure").
+- Figures: one column wide, after their `Figure.section` (the two diagrams after the Method, the others inside Results), numbered from 1 across the paper; the caption is below the figure: `figure_label(n)` and a period in bold, then the caption in title case ("**Figure 1.** Flowchart of the Study Procedure").
 - Tables: one column wide, inside Results, numbered from 1; the caption is above the table in the same form; horizontal rules only (top, under the header, bottom), no vertical lines.
 - References: follow the Conclusion in the same columns: `HEADINGS["references"]`, then the entries with a 0.4 cm hanging indent, sorted by the first author's surname.
-- Figure 1 is the flowchart of the method steps ("Flowchart of the Study Procedure"). Figure 2 is the chart drawn from Table 1 ("Mean Scores of the Control and Treatment Groups"). Figure 3 and up are the user's uploaded figures, each captioned by `METADATA_WRITER`.
+- Figure 1 is the flowchart of the method steps ("Flowchart of the Study Procedure"). Figure 2 shows how the sample splits into the groups ("Allocation of the Sample to the Groups"). Both follow the Method. The Results have Figure 3, the means and SDs of Table 1 ("Mean Scores of the Control and Treatment Groups"), Figure 4, a box plot with every score ("Distribution of the Control and Treatment Scores"), and Figure 5 ("Cumulative Proportion of the Control and Treatment Scores"). Figure 6 and up are the user's uploaded figures, each captioned by `METADATA_WRITER`.
 
 ## 4. Content rules
 
@@ -51,7 +51,7 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 
 - The title, the abstract, and every section in `BODY_SECTIONS` are non-empty. The title is in title case.
 - Abstract: 150-250 words (`ABSTRACT_WORDS`). Keywords: 3-5 (`KEYWORD_COUNT`), lowercase except proper nouns.
-- At least 1 figure and 1 table, each with a caption (Figure 1 is the flowchart of the method steps, after the Method; Figure 2 is the chart drawn from Table 1, in Results; an uploaded figure follows it).
+- At least 1 figure and 1 table, each with a caption (Figures 1 and 2, the flowchart and the sample allocation, follow the Method; Figures 3 to 5, the charts of the fake scores, are in Results; uploaded figures follow them).
 - At least 3 references (`MIN_REFERENCES`).
 - Total: 1500-3000 words (`TOTAL_WORDS`), counting the abstract and the body sections.
 - Statistics: symbols in italics (`p`, `t`, `F`, `M`, `SD`, `n`); no leading zero for values that cannot exceed 1 (`p < .05`, `p = .003`); exact p values to two or three decimals.

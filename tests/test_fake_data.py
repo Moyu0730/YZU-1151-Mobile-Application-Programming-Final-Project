@@ -1,3 +1,5 @@
+import statistics
+
 import pytest
 
 from tools.fake_data import _format_p, generate_fake_data, welch_test
@@ -33,6 +35,9 @@ def test_table_has_a_row_per_group_with_the_given_sample_size() -> None:
     assert [row[0] for row in data["rows"]] == ["Water", "Tea"]
     assert all(row[1] == "40" for row in data["rows"])
     assert data["caption"] == "Descriptive Statistics of the Water and Tea Groups"
+    for name, _, mean, sd in data["rows"]:  # the figures drawn from the scores agree with the table
+        scores = data["values"][name]
+        assert (f"{statistics.fmean(scores):.2f}", f"{statistics.stdev(scores):.2f}") == (mean, sd)
 
 
 def test_sample_size_is_clamped() -> None:
