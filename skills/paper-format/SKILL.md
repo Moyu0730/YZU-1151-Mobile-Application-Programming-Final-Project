@@ -38,7 +38,7 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 ## 3. Parts and order
 
 - Title and authors: full width, flush left: the title bold in title case; the authors bold (`A`, `A and B`, `A, B, and C`); then each affiliation on its own line. With more than one affiliation, every author and affiliation carries a superscript number.
-- Abstract: full width: `HEADINGS["abstract"]`, one paragraph, then `keywords_line(keywords)` with the label in bold.
+- Abstract: full width: `HEADINGS["abstract"]`, one paragraph, then `keywords_line(keywords)` in italics with the label in bold.
 - Text: two columns: `HEADINGS[name]` (numbered, bold, flush left) for each section in `BODY_SECTIONS` order, each followed by its paragraphs.
 - Figures: one column wide and at most 9 cm high, inside their `Figure.section` (the two diagrams and uploaded materials in the Method, the charts and uploaded data in Results) after the paragraph that first mentions them, or at the top of the next column when they do not fit there, numbered from 1 across the paper; the caption is centered below the figure: `figure_label(n)` and a period in bold, then the caption in title case ("**Figure 1.** Flowchart of the Study Procedure").
 - Tables: one column wide, inside Results, numbered from 1; the caption is centered above the table in the same form; horizontal rules only (top, under the header, bottom), no vertical lines.

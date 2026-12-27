@@ -334,7 +334,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 .front { border-bottom: 1px solid var(--ink); padding-bottom: 10pt; margin-bottom: 8pt; }
 .sheet .paper-authors { font-size: 11pt; font-weight: 700; text-align: left; margin-bottom: 3pt; }
 .sheet .paper-affiliation { font-size: 9pt; text-align: left; text-indent: 0; }
-.sheet .keywords { text-indent: 0; margin-top: 4pt; }
+.sheet .keywords { text-indent: 0; margin-top: 4pt; font-style: italic; }
 .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 100%; gap: 6mm; }
 .column { min-width: 0; }
 .column > :first-child { margin-top: 0 !important; }  /* both columns start on the same line */

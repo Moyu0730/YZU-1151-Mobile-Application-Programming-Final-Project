@@ -335,8 +335,8 @@ def _add_front_matter(document: Any, paper: Paper) -> None:
     if paper.keywords:
         line = keywords_line(paper.keywords)
         keyword_paragraph = _add_paragraph(document, space_before=Pt(4))
-        _add_run(keyword_paragraph, KEYWORDS_LABEL, bold=True)
-        _add_run(keyword_paragraph, line[len(KEYWORDS_LABEL) :])
+        _add_run(keyword_paragraph, KEYWORDS_LABEL, bold=True, italic=True)
+        _add_run(keyword_paragraph, line[len(KEYWORDS_LABEL) :], italic=True)
 
 
 def _start_columns(document: Any) -> None:

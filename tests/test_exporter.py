@@ -153,6 +153,7 @@ def test_puts_the_text_in_two_columns_under_a_full_width_abstract(paper: Paper, 
     keywords = texts.index(keywords_line(paper.keywords))
     assert paragraphs[keywords].runs[0].text == KEYWORDS_LABEL
     assert paragraphs[keywords].runs[0].bold is True
+    assert all(run.italic for run in paragraphs[keywords].runs)
     assert paragraphs[keywords]._p.xpath("./w:pPr/w:pBdr/w:bottom")
     assert paragraphs[keywords + 1]._p.xpath("./w:pPr/w:sectPr"), "the columns start right after the keywords"
     assert texts[keywords + 2] == HEADINGS["introduction"]
