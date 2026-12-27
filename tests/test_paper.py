@@ -16,6 +16,8 @@ from core.paper import (
     Table,
     figure_label,
     keywords_line,
+    mentioned,
+    place_after,
     table_label,
 )
 
@@ -83,6 +85,25 @@ def test_format_lines() -> None:
     assert keywords_line(["cats", "keyboards"]) == "Keywords: cats, keyboards"
     assert figure_label(1) == "Figure 1"
     assert table_label(2) == "Table 2"
+
+
+@pytest.mark.parametrize(
+    ("text", "numbers"),
+    [
+        ("Figure 2 and Figure 12 agree (Figure 4).", {2, 4, 12}),
+        ("Figures 3, 4, and 6 differ from Figures 8\u201310.", {3, 4, 6, 8, 9, 10}),
+        ("Table 1 lists 30 cats; no figure is named.", set()),
+    ],
+)
+def test_mentioned(text: str, numbers: set[int]) -> None:
+    assert mentioned(text, "Figure") == numbers
+
+
+def test_figures_follow_the_paragraph_that_mentions_them() -> None:
+    lines = ["Intro.", "Figure 4 shows more than Figure 3.", "See Figure 6.", "See Figure 5.", "End."]
+    assert place_after(lines, "Figure", [3, 4, 5, 6, 7]) == [[], [3, 4], [], [5, 6], [7]]
+    assert place_after(["Nothing named."], "Figure", [1, 2]) == [[1, 2]]
+    assert place_after([], "Figure", [1]) == []
 
 
 def test_web_preview_prints_the_same_strings() -> None:

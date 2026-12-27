@@ -19,13 +19,17 @@ from docx.text.run import Run
 
 from core.paper import (
     BODY_SECTIONS,
+    FIGURE_LABEL,
     HEADINGS,
     KEYWORDS_LABEL,
+    TABLE_LABEL,
     WATERMARK,
+    Figure,
     Paper,
     Table,
     figure_label,
     keywords_line,
+    place_after,
     table_label,
 )
 from tools.checker import check_paper
@@ -44,13 +48,17 @@ TEXT_COLOR = RGBColor(0, 0, 0)
 INDENT_NONE = Cm(0)
 INDENT = Cm(0.4)
 COLUMN_GAP = Cm(0.6)
-MAX_FIGURE_HEIGHT = Cm(12)  # a tall upload must not run off the page
+MAX_FIGURE_HEIGHT = Cm(9)  # a figure that does not fit moves to the next column and leaves its height empty
 NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 
-# APA sets statistical symbols in italics: a symbol, an optional (df), then =, < or >.
-STAT_SYMBOL = re.compile(r"\b(p|t|F|r|d|n|N|M|SD)(?=(\([\d.,\s]+\))?\s?[=<>])")
+# APA sets statistical symbols in italics: a symbol, an optional (df), then a comparison sign. SD, SE, Cohen's d
+# and "p value" are symbols without a sign too. The same pattern is in assets/js/index.js.
+STAT_SYMBOL = re.compile(
+    r"\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])"
+    r"|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)|\bn(?= per group\b)"
+)
 STAT_HEADER = re.compile(r"^(p|t|F|r|d|n|N|M|SD)$")
 
 
@@ -87,7 +95,7 @@ def _add_stat_text(paragraph: Paragraph, text: str, *, size: Pt = FONT_SIZE) -> 
     for match in STAT_SYMBOL.finditer(text):
         if match.start() > last:
             _add_run(paragraph, text[last : match.start()], size=size)
-        _add_run(paragraph, match.group(1), italic=True, size=size)
+        _add_run(paragraph, match.group(), italic=True, size=size)
         last = match.end()
     if last < len(text):
         _add_run(paragraph, text[last:], size=size)
@@ -138,18 +146,6 @@ def _add_heading(document: Any, text: str, *, space_before: Pt = BLOCK_GAP) -> N
         space_after=Pt(3),
         keep_with_next=True,
     )
-
-
-def _add_body(document: Any, text: str) -> None:
-    """Add justified paragraphs; the first one after a heading is not indented."""
-    for index, line in enumerate(line.strip() for line in text.splitlines() if line.strip()):
-        _add_paragraph(
-            document,
-            line,
-            align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-            first_line_indent=INDENT if index else INDENT_NONE,
-            italicize_stats=True,
-        )
 
 
 def _figure_file(path: str) -> Path:
@@ -235,7 +231,7 @@ def _add_front_matter(document: Any, paper: Paper) -> None:
         _add_run(affiliation_paragraph, affiliation, size=SMALL_SIZE)
 
     _add_heading(document, HEADINGS["abstract"])
-    _add_body(document, paper.abstract)
+    _add_body(document, paper, "abstract")
     if paper.keywords:
         line = keywords_line(paper.keywords)
         keyword_paragraph = _add_paragraph(document, space_before=Pt(4))
@@ -363,27 +359,40 @@ def _add_table(document: Any, number: int, table: Table) -> None:
     _add_paragraph(document)  # space between the table and the next block
 
 
-def _add_figures_and_tables(document: Any, paper: Paper, section: str) -> None:
-    """Add the figures printed after `section`, numbered across the paper, and after the Results the tables."""
+def _add_figure(document: Any, number: int, figure: Figure) -> None:
     page = document.sections[-1]
     column_width = (page.page_width - page.left_margin - page.right_margin - COLUMN_GAP) // 2
-    for number, figure in enumerate(paper.figures, start=1):
-        if figure.section != section:
-            continue
-        image_paragraph = _add_paragraph(
+    image_paragraph = _add_paragraph(
+        document,
+        align=WD_ALIGN_PARAGRAPH.CENTER,
+        space_before=BLOCK_GAP,
+        space_after=Pt(3),
+        keep_with_next=True,
+    )
+    picture = image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=column_width)
+    if picture.height > MAX_FIGURE_HEIGHT:
+        picture.width, picture.height = picture.width * MAX_FIGURE_HEIGHT // picture.height, MAX_FIGURE_HEIGHT
+    _add_caption(document, figure_label(number), figure.caption, space_after=BLOCK_GAP)
+
+
+def _add_body(document: Any, paper: Paper, section: str) -> None:
+    """Add a section's justified paragraphs, each followed by the figures and tables it is the first to mention."""
+    lines = [line.strip() for line in getattr(paper, section).splitlines() if line.strip()]
+    figures = [number for number, figure in enumerate(paper.figures, start=1) if figure.section == section]
+    tables = list(range(1, len(paper.tables) + 1)) if section == "results" else []
+    places = zip(lines, place_after(lines, FIGURE_LABEL, figures), place_after(lines, TABLE_LABEL, tables), strict=True)
+    for index, (line, figures_here, tables_here) in enumerate(places):
+        _add_paragraph(
             document,
-            align=WD_ALIGN_PARAGRAPH.CENTER,
-            space_before=BLOCK_GAP,
-            space_after=Pt(3),
-            keep_with_next=True,
+            line,
+            align=WD_ALIGN_PARAGRAPH.JUSTIFY,
+            first_line_indent=INDENT if index else INDENT_NONE,  # none after the heading
+            italicize_stats=True,
         )
-        picture = image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=column_width)
-        if picture.height > MAX_FIGURE_HEIGHT:
-            picture.width, picture.height = picture.width * MAX_FIGURE_HEIGHT // picture.height, MAX_FIGURE_HEIGHT
-        _add_caption(document, figure_label(number), figure.caption, space_after=BLOCK_GAP)
-    for number, table in enumerate(paper.tables, start=1):
-        if section == "results":
-            _add_table(document, number, table)
+        for number in tables_here:
+            _add_table(document, number, paper.tables[number - 1])
+        for number in figures_here:
+            _add_figure(document, number, paper.figures[number - 1])
 
 
 def build_document(paper: Paper) -> Any:
@@ -396,8 +405,7 @@ def build_document(paper: Paper) -> Any:
     for name in BODY_SECTIONS:
         # No space above the first heading, so both columns start on the same line.
         _add_heading(document, HEADINGS[name], space_before=NO_SPACE if name == BODY_SECTIONS[0] else BLOCK_GAP)
-        _add_body(document, getattr(paper, name))
-        _add_figures_and_tables(document, paper, name)
+        _add_body(document, paper, name)
 
     _add_heading(document, HEADINGS["references"])
     for reference in sort_references(paper.references):

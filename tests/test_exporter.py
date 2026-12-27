@@ -227,7 +227,7 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
 def test_shrinks_a_tall_figure_to_fit_the_page(paper: Paper, tmp_path: Path) -> None:
     Image.new("RGB", (100, 500)).save(paper.figures[0].path)
     shape = Document(export_paper(paper, str(tmp_path / "out"))[0]).inline_shapes[0]
-    assert shape.height == Cm(12)
+    assert shape.height == Cm(9)
     assert shape.width == pytest.approx(Cm(2.4), abs=1000), "the proportions are kept"
 
 
@@ -276,3 +276,18 @@ def test_prints_each_figure_after_its_section(paper: Paper, tmp_path: Path) -> N
     flowchart = texts.index(f"{figure_label(1)}. Flowchart of the Study Procedure")
     chart = texts.index(f"{figure_label(2)}. A Cat Napping")
     assert texts.index(HEADINGS["method"]) < flowchart < texts.index(HEADINGS["results"]) < chart
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_prints_a_figure_after_the_paragraph_that_mentions_it(paper: Paper, tmp_path: Path) -> None:
+    paper.results = f"Figure 1 shows the naps.\nTable 1 agrees.\n{paper.results}"
+    texts = [item.text for item in Document(export_paper(paper, str(tmp_path / "out"))[0]).paragraphs]
+
+    start = texts.index("Figure 1 shows the naps.")
+    assert texts[start + 1 : start + 4] == ["", "Figure 1. A Cat Napping", "Table 1 agrees."]  # "" holds the image
+    assert texts[start + 4].startswith("Table 1. ")
+
+
+def test_statistical_symbols_without_a_sign_are_italic() -> None:
+    text = "Bars show one SD (n per group). Cohen\u2019s d was large, p \u2264 .05, the p value held; a lone d is text."
+    assert [match.group() for match in exporter.STAT_SYMBOL.finditer(text)] == ["SD", "n", "d", "p", "p"]

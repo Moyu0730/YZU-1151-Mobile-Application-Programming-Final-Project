@@ -48,7 +48,7 @@ class Author:
 class Figure:
     caption: str
     path: str
-    section: str = "results"  # printed after this section's text; numbered in list order
+    section: str = "results"  # printed in this section, where the text refers to it; numbered in list order
     description: str = ""  # what it shows and its part in the study; not printed, the writers explain it
 
 
@@ -116,6 +116,33 @@ def figure_label(number: int) -> str:
 
 def table_label(number: int) -> str:
     return f"{TABLE_LABEL} {number}"
+
+
+def mentioned(text: str, label: str) -> set[int]:
+    """The numbers a text refers to: "Figure 2", "Figures 3 and 4", "Figures 3-5"."""
+    numbers: set[int] = set()
+    for match in re.finditer(rf"\b{label}s? (\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\d+)*)", text):
+        for first, last in re.findall(r"(\d+)(?:(?: to | ?[-\u2013] ?)(\d+))?", match[1]):
+            numbers.update(range(int(first), int(last or first) + 1))
+    return numbers
+
+
+def place_after(paragraphs: list[str], label: str, numbers: list[int]) -> list[list[int]]:
+    """For every paragraph, the figures or tables printed after it: where the text first refers to them.
+
+    They stay in number order, so one waits for those before it; the ones never mentioned close the section.
+    """
+    waiting = list(numbers)
+    seen: set[int] = set()
+    places: list[list[int]] = []
+    for paragraph in paragraphs:
+        seen |= mentioned(paragraph, label)
+        ready = next((i for i, number in enumerate(waiting) if number not in seen), len(waiting))
+        places.append(waiting[:ready])
+        waiting = waiting[ready:]
+    if places:
+        places[-1] += waiting
+    return places
 
 
 def _capitalize(word: str) -> str:

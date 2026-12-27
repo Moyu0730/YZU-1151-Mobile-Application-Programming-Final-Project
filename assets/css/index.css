@@ -326,7 +326,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 .column > :first-child { margin-top: 0 !important; }  /* both columns start on the same line */
 .sheet .figure, .sheet .table { margin: 8pt 0; }
 .sheet .caption { font-size: 9pt; margin: 3pt 0; }
-.sheet figure img { display: block; width: 100%; height: auto; max-height: 120mm; object-fit: contain; }
+.sheet figure img { display: block; width: 100%; height: auto; max-height: 90mm; object-fit: contain; }
 /* Tables: horizontal rules only, above and below the header and at the bottom. */
 .sheet table { width: 100%; border-collapse: collapse; font-size: 9pt; }
 .sheet th, .sheet td { padding: 1pt 4pt; text-align: center; font-weight: 400; }
@@ -405,6 +405,16 @@ dialog:has(.review-columns) { width: min(1080px, calc(100vw - 32px)); }
 .toast.show { opacity: 1; }
 footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 28px; }
 
+/* Side by side, the page fills the window and never scrolls: the left column and the viewer scroll on their own. */
+@media (min-width: 961px) {
+  :root:not([data-layout="stacked"]) body { height: 100vh; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  :root:not([data-layout="stacked"]) .topbar { flex: none; }
+  :root:not([data-layout="stacked"]) footer { flex: none; padding: 0 0 10px; }
+  :root:not([data-layout="stacked"]) .layout { flex: 1; min-height: 0; width: 100%; grid-template-rows: minmax(0, 1fr); padding-top: 0; padding-bottom: 0; }
+  :root:not([data-layout="stacked"]) .col { max-height: 100%; overflow-y: auto; scrollbar-width: thin; padding: var(--gap) 6px var(--gap) 4px; margin: 0 -6px 0 -4px; }
+  :root:not([data-layout="stacked"]) .preview-panel { position: relative; top: 0; min-height: 0; height: calc(100% - 2 * var(--gap)); margin: var(--gap) 0; }
+  :root:not([data-layout="stacked"]) .preview-panel.folded { height: auto; }
+}
 @media (max-width: 960px) {
   .controls { grid-template-columns: 1fr; }
   .controls-side { border-right: 0; border-bottom: 1px solid var(--line); }

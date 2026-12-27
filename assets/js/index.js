@@ -127,15 +127,15 @@ function renderUploads() {
 }
 
 // ---------- Paper preview ----------
-// APA sets statistical symbols in italics: a symbol, an optional (df), then =, < or >.
-const STAT_SYMBOL = /\b(p|t|F|r|d|n|N|M|SD)(?=(\([\d.,\s]+\))?\s?[=<>])/g;
+// APA statistical symbols are italic; the pattern is explained in tools/exporter.py.
+const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)|\bn(?= per group\b)/g;
 const STAT_HEADER = /^(p|t|F|r|d|n|N|M|SD)$/;
 
 function statText(parent, text) {
   let last = 0;
   for (const match of text.matchAll(STAT_SYMBOL)) {
-    parent.append(text.slice(last, match.index), el("i", "", match[1]));
-    last = match.index + match[1].length;
+    parent.append(text.slice(last, match.index), el("i", "", match[0]));
+    last = match.index + match[0].length;
   }
   parent.append(text.slice(last));
 }
@@ -147,6 +147,27 @@ function paragraphs(parent, text, revised) {
     statText(p, chunk);
     parent.append(p);
   }
+}
+
+// Where each figure or table goes, as in core/paper.py mentioned() and place_after().
+function mentioned(text, label) {
+  const numbers = new Set();
+  for (const [, list] of text.matchAll(new RegExp(`\\b${label}s? (\\d+(?:(?:,? and |, | to | ?[-\\u2013] ?)\\d+)*)`, "g"))) {
+    for (const [, first, last] of list.matchAll(/(\d+)(?:(?: to | ?[-\u2013] ?)(\d+))?/g)) {
+      for (let n = Number(first); n <= Number(last ?? first); n++) numbers.add(n);
+    }
+  }
+  return numbers;
+}
+
+function placeAfter(lines, label, waiting) {
+  const seen = new Set();
+  return lines.map((line, i) => {
+    mentioned(line.textContent, label).forEach((n) => seen.add(n));
+    let ready = waiting.findIndex((n) => !seen.has(n));
+    if (ready < 0 || i === lines.length - 1) ready = waiting.length;
+    return waiting.splice(0, ready);
+  });
 }
 
 function skeleton(parent, lines = 3) {
@@ -311,10 +332,14 @@ function renderPaper() {
   for (const section of BODY_SECTIONS) {
     text.append(el("h3", "", PAPER_HEADINGS[section]));
     if (!p[section]) { skeleton(text, 4); continue; }
-    paragraphs(text, p[section], revised(section));
-    // A figure is printed after its section (the flowchart after the Method) but numbered across the paper.
-    (p.figures ?? []).forEach((f, i) => { if ((f.section ?? "results") === section) text.append(figureNode(f, i + 1)); });
-    if (section === "results") (p.tables ?? []).forEach((t, i) => text.append(tableNode(t, i + 1)));
+    const body = el("div");
+    paragraphs(body, p[section], revised(section));
+    const lines = [...body.children];
+    const numbered = (items) => (items ?? []).map((_, i) => i + 1);
+    const figuresHere = placeAfter(lines, FIGURE_LABEL, numbered(p.figures).filter((n) => (p.figures[n - 1].section ?? "results") === section));
+    const tablesHere = placeAfter(lines, TABLE_LABEL, section === "results" ? numbered(p.tables) : []);
+    lines.forEach((line, i) => text.append(line, ...tablesHere[i].map((n) => tableNode(p.tables[n - 1], n)),
+                                           ...figuresHere[i].map((n) => figureNode(p.figures[n - 1], n))));
   }
 
   if (p.references?.length) {
@@ -327,7 +352,7 @@ function renderPaper() {
     }
   }
   const blocks = [...text.children];
-  blocks.forEach((block, i) => { if (block.matches("p") && blocks[i - 1].matches("p")) block.classList.add("indent"); });
+  blocks.forEach((block, i) => { if (block.matches("p") && !blocks[i - 1].matches("h3")) block.classList.add("indent"); });
   layOut(blocks, sheet);
   applyZoom();
   $("#viewer").scrollTop = scrolled;  // a rewritten section must not throw the reader back to page 1

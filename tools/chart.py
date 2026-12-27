@@ -1,6 +1,7 @@
 """Draw the figures every paper has: two diagrams for the Method and three charts of the fake data for the Results."""
 
 import math
+import re
 import uuid
 from pathlib import Path
 from statistics import median, quantiles
@@ -19,9 +20,9 @@ TICKS = 5
 FLOW_WIDTH, BOX_WIDTH, PADDING, GAP, LINE = 880, 760, 24, 80, 40  # flowchart layout in px
 
 
-def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+def load_font(size: int, italic: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     try:
-        return ImageFont.truetype("times.ttf", size)
+        return ImageFont.truetype("timesi.ttf" if italic else "times.ttf", size)
     except OSError:
         return ImageFont.load_default(size)
 
@@ -154,14 +155,21 @@ def draw_allocation(table: Table, measure: str, out_dir: str = "output") -> Figu
     """Draw how the sample splits into the groups of the table and is compared on the outcome score."""
     image = Image.new("RGB", (SIZE[0], 500), WHITE)
     draw = ImageDraw.Draw(image)
-    font = load_font(FONT_SIZE)
+    font, italic = load_font(FONT_SIZE), load_font(FONT_SIZE, italic=True)
     middle, height = SIZE[0] // 2, 104
 
     def draw_box(center: float, top: float, width: float, text: str) -> None:
         draw.rectangle([center - width / 2, top, center + width / 2, top + height], outline=BLACK, width=3)
-        lines = wrap(text, draw, font, width)
-        at = (center, top + height / 2)
-        draw.multiline_text(at, lines, fill=BLACK, font=font, anchor="mm", align="center", spacing=8)
+        lines = wrap(text, draw, font, width).split("\n")
+        for number, line in enumerate(lines):
+            parts = re.split(r"\b([Nn])(?= =|$)", line)  # every second part is a symbol, italic as in the text
+            fonts = [italic if index % 2 else font for index in range(len(parts))]
+            widths = [draw.textlength(part, font=face) for part, face in zip(parts, fonts, strict=True)]
+            x = center - sum(widths) / 2
+            y = top + height / 2 + (number - (len(lines) - 1) / 2) * LINE
+            for part, face, part_width in zip(parts, fonts, widths, strict=True):
+                draw.text((x, y), part, fill=BLACK, font=face, anchor="lm")
+                x += part_width
 
     total = sum(int(row[1]) for row in table.rows)
     draw_box(middle, 20, 480, f"Full sample (N = {total})")
