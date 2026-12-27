@@ -114,10 +114,15 @@ def table_label(number: int) -> str:
     return f"{TABLE_LABEL} {number}"
 
 
+def _capitalize(word: str) -> str:
+    # Each part of a hyphenated word gets a capital; a part already holding one (iPhone, DNA) is kept.
+    return "-".join(part[:1].upper() + part[1:] if part.islower() else part for part in word.split("-"))
+
+
 def title_case(text: str) -> str:
     """APA title case: minor words stay lowercase, every other word starts with a capital."""
     words: list[str] = []
     for word in text.split(" "):
         starts = not words or words[-1].endswith(":")
-        words.append(word.lower() if word.lower() in MINOR_WORDS and not starts else word[:1].upper() + word[1:])
+        words.append(word.lower() if word.lower() in MINOR_WORDS and not starts else _capitalize(word))
     return " ".join(words)

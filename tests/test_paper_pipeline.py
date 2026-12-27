@@ -90,7 +90,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.statistics.startswith("t(")
                 return SimpleNamespace(text=f"```json\n{json.dumps(METADATA)}\n```")
             if self.name == "title":
-                return SimpleNamespace(text=f"Study of {paper.topic}")
+                return SimpleNamespace(text=f"study Of {paper.topic}")  # the pipeline fixes the case
             if self.name == "outline":
                 assert paper.title == "Study of Clouds"
                 return SimpleNamespace(text=f"Outline {feedback}".strip())
@@ -98,6 +98,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             if self.name in SECTIONS:
                 return SimpleNamespace(text=f"{self.name} {feedback}".strip())
             assert paper.conclusion == "conclusion"
+            assert "plain text without markdown" in prompt
+            assert "never ask for real sources" in prompt
             return SimpleNamespace(text=f"Revise\n{self.name} on {paper.method}")
 
     def check_paper(paper: Paper) -> list[str]:

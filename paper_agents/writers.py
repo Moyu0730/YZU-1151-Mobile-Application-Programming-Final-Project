@@ -29,7 +29,9 @@ WRITERS: dict[str, Agent[Any]] = {
         instructions=(
             "Create an internal paper outline for the user's absurd topic. "
             "Return the outline only, with sections for introduction, related work, "
-            "method, results, abstract, and conclusion, in English."
+            "method, results, abstract, and conclusion, in English, as plain text without "
+            "markdown (the advisor reads it as is): each section name on its own line, "
+            "followed by its points on lines that start with a hyphen."
         ),
         default_options={"store": False},
     ),

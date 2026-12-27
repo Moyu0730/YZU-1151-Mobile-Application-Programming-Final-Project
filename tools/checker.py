@@ -10,6 +10,7 @@ from core.paper import (
     TOTAL_WORDS,
     Paper,
     Reference,
+    title_case,
 )
 from tools.citation import split_name
 
@@ -195,6 +196,13 @@ def check_paper(paper: Paper) -> list[str]:
     min_total, max_total = TOTAL_WORDS
     if not min_total <= total_words <= max_total:
         errors.append(f"Total length is {total_words} words; it must be between {min_total} and {max_total}")
+
+    titles = [("Title", paper.title)]
+    titles += [(f"Figure {number} caption", figure.caption) for number, figure in enumerate(paper.figures, start=1)]
+    titles += [(f"Table {number} caption", table.caption) for number, table in enumerate(paper.tables, start=1)]
+    for label, text in titles:
+        if text.strip() and text != title_case(text):
+            errors.append(f"{label} must be in title case: {title_case(text)}")
 
     if not paper.figures:
         errors.append("At least 1 figure is required")

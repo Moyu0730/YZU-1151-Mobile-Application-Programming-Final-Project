@@ -31,8 +31,8 @@ def make_paper(abstract_words: int = 180, method_words: int = 420) -> Paper:
         conclusion=words(300),
         keywords=["cats", "naps", "quantum"],
         authors=[Author("Zorblax Quimby", "Institute of Nothing")],
-        figures=[Figure("Cat nap curve", "output/figure.png")],
-        tables=[Table("Nap metrics", ["Group", "n", "M", "SD"], [["Cats", "30", "4.20", "1.10"]])],
+        figures=[Figure("Cat Nap Curve", "output/figure.png")],
+        tables=[Table("Nap Metrics", ["Group", "n", "M", "SD"], [["Cats", "30", "4.20", "1.10"]])],
         references=[
             Reference(["Abe Alpha"], 2023, "First", "Journal of Imaginary Results", 1, 1, "1-10"),
             Reference(["Bo Beta", "Cy Gamma"], 2022, "Second", "Journal of Imaginary Results", 2, 1, "11-20"),
@@ -145,3 +145,15 @@ def test_blocks_real_researchers_in_authors_references_and_introduction() -> Non
     different_person = make_paper()
     different_person.authors.append(Author("Bo Hinton", "Elsewhere"))
     assert check_paper(different_person) == []
+
+
+def test_requires_title_case_titles_and_captions() -> None:
+    paper = make_paper()
+    paper.title = "Quantum Naps In Domestic Cats"
+    paper.figures[0].caption = "cat nap curve"
+    paper.tables[0].caption = "Nap Metrics Of Cats"
+    assert [error for error in check_paper(paper) if "title case" in error] == [
+        "Title must be in title case: Quantum Naps in Domestic Cats",
+        "Figure 1 caption must be in title case: Cat Nap Curve",
+        "Table 1 caption must be in title case: Nap Metrics of Cats",
+    ]

@@ -12,7 +12,7 @@ REVIEWERS: list[Agent[Any]] = [
         name="StrictReviewer",
         instructions=(
             "Review the paper strictly for internal consistency, unsupported claims, "
-            "missing structure, and fiction that is presented too casually. "
+            "and missing structure. "
             "Also check numerical and statistical claims for internal consistency, "
             "including p values, and identify contradictions. "
             "Respond in English with concise reviewer comments."

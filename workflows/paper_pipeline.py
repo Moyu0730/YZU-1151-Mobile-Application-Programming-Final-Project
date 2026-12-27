@@ -63,7 +63,8 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     if feedback:
         prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
     response = await agent.run(prompt)
-    return str(response.text).strip()
+    text = str(response.text).strip()
+    return title_case(text) if section == "title" else text
 
 
 async def fill_metadata(paper: Paper) -> Paper:
@@ -109,7 +110,9 @@ async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
     """Map the team's ordered reviewer list to the names used by the web page."""
     agent = REVIEWERS[REVIEWER_NAMES.index(name)]
     response = await agent.run(
-        "Review the paper in English. Start with a short verdict on the first line, "
+        "Review the paper in English, as plain text without markdown (the page shows it as is). "
+        "Its journals, authors and data are invented on purpose: judge it as if they were real "
+        "and never ask for real sources. Start with a short verdict on the first line, "
         f"then give your comments on the following lines.\nPaper: {json.dumps(paper.to_dict())}"
     )
     verdict, _, comments = str(response.text).strip().partition("\n")
