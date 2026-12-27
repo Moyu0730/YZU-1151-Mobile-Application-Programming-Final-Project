@@ -7,6 +7,16 @@ const MAX_FIGURES = 5;  // same as app_web.py
 const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction", related_work: "Related Work", method: "Method",
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
 const REVIEWERS = { strict: "Strict reviewer", savage: "Savage reviewer", off_topic: "Off-topic reviewer" };
+// One-click feedback. None of it asks for new numbers or sources: the checker and the fake data fix those.
+const SUGGESTIONS = {
+  outline: ["Make it even more absurd", "Sharpen the research question", "Add a surprising hypothesis", "Give every section clearer points"],
+  introduction: ["Open with a stronger hook", "State the research question earlier", "Explain why the topic matters", "Cut the repetition"],
+  related_work: ["Compare the studies with each other", "Make the research gap clearer", "Group the studies by theme", "Cut the repetition"],
+  method: ["Explain how the score is calculated", "Describe the sample in more detail", "Explain how bias was controlled", "Make the steps easier to follow"],
+  results: ["Lead with the main finding", "Explain the effect size in plain words", "Say what each figure shows", "Do not repeat the table in prose"],
+  abstract: ["Make the main finding stand out", "Use shorter sentences", "End with a clearer takeaway", "Remove unneeded background"],
+  conclusion: ["Discuss the limitations honestly", "Suggest bolder future studies", "End on a memorable line", "Do not repeat the results"],
+};
 const REDO_SECTIONS = ["introduction", "related_work", "method", "results", "abstract", "conclusion"];
 
 // Paper Format is a two-column journal layout (README). These mirror core/paper.py; tests/test_paper.py fails if they drift apart.
@@ -282,8 +292,43 @@ function feedbackField(placeholder) {
   box.rows = 3;
   box.placeholder = placeholder;
   label.htmlFor = box.id;
-  wrap.append(label, box);
+  const suggestions = el("div", "suggestions");
+  suggestions.setAttribute("role", "group");
+  suggestions.setAttribute("aria-label", "Suggested feedback");
+  box.addEventListener("input", markSuggestions);
+  wrap.append(label, suggestions, box);
   return wrap;
+}
+
+const feedbackLines = () => $("#advisor-feedback").value.split("\n").map((l) => l.trim()).filter(Boolean);
+
+function setFeedback(lines) {
+  $("#advisor-feedback").value = lines.join("\n");
+  markSuggestions();
+}
+
+// A suggestion is pressed while the feedback box holds its line, also after the advisor edits the box.
+function markSuggestions() {
+  const lines = feedbackLines();
+  document.querySelectorAll(".suggestions button").forEach((b) => b.setAttribute("aria-pressed", lines.includes(b.textContent)));
+}
+
+// Show the suggestions of a section; the unedited ones of the section picked before leave the box.
+function suggest(root, section) {
+  const group = $(".suggestions", root);
+  const old = [...group.children].map((b) => b.textContent);
+  const box = $("#advisor-feedback", root);
+  box.value = box.value.split("\n").filter((line) => !old.includes(line.trim())).join("\n");
+  group.replaceChildren(...SUGGESTIONS[section].map((text) => {
+    const button = el("button", "", text);
+    button.type = "button";
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => {
+      const lines = feedbackLines();
+      setFeedback(lines.includes(text) ? lines.filter((line) => line !== text) : [...lines, text]);
+    });
+    return button;
+  }));
 }
 
 const used = (section) => paper?.retries?.[section] ?? 0;
@@ -300,9 +345,11 @@ function outlineNode(text) {
 
 function reviewOutline() {
   const left = MAX_RETRY - used("outline");
+  const feedback = feedbackField("Pick suggestions above or write your own");
+  suggest(feedback, "outline");
   return ask("Review the outline", paper?.title ?? "", [
     outlineNode(paper?.outline ?? ""),
-    feedbackField("e.g. Make it even more absurd"),
+    feedback,
   ], [
     { label: `Send back (${left} left)`, cls: "button-warn", disabled: left <= 0,
       value: () => ({ action: "redo", section: "outline", feedback: $("#advisor-feedback").value }) },
@@ -318,9 +365,8 @@ function reviewCard({ reviewer, verdict, text }) {
   const use = el("button", "button button-ghost", "Add to feedback");
   use.type = "button";
   use.addEventListener("click", () => {
-    const box = $("#advisor-feedback");
-    box.value = [box.value.trim(), text].filter(Boolean).join("\n\n");
-    box.focus();
+    setFeedback([...feedbackLines(), text]);
+    $("#advisor-feedback").focus();
   });
   card.append(use);
   return card;
@@ -358,13 +404,15 @@ function reviewPaper(reviews) {
   const comments = el("section", "review-comments");
   comments.append(...reviews.map(reviewCard));
   const decision = el("section", "review-decision");
+  const feedback = feedbackField("Pick a section to see suggestions, or write your own");
   let picked = null;
   decision.append(sectionPicker((section) => {
     picked = section;
+    suggest(feedback, section);
     const button = $("#advisor-foot .button-warn");
     button.disabled = false;
     button.textContent = `Send back ${LABELS[section]}`;
-  }), feedbackField("e.g. Make the effect size smaller so nobody notices"));
+  }), feedback);
   const columns = el("div", "review-columns");
   columns.append(comments, decision);
   const note = lastSentBack ? `${LABELS[lastSentBack]} was rewritten. These comments are about the new version.`
