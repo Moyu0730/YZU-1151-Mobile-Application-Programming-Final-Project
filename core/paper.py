@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -118,7 +119,9 @@ def table_label(number: int) -> str:
 
 def _capitalize(word: str) -> str:
     # Each part of a hyphenated word gets a capital; a part already holding one (iPhone, DNA) is kept.
-    return "-".join(part[:1].upper() + part[1:] if part.islower() else part for part in word.split("-"))
+    # The first letter may follow an opening quote or bracket.
+    parts = word.split("-")
+    return "-".join(re.sub(r"^\W*\w", lambda m: m[0].upper(), part) if part.islower() else part for part in parts)
 
 
 def title_case(text: str) -> str:

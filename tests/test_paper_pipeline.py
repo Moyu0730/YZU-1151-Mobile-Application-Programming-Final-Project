@@ -19,7 +19,7 @@ METADATA = {
     "keywords": ["clouds", "gardening", "nonsense"],
     "references": [
         {
-            "authors": ["Snorbett, B."],
+            "authors": [author],
             "year": 2021,
             "title": "Clouds",
             "journal": "J",
@@ -27,6 +27,7 @@ METADATA = {
             "issue": 2,
             "pages": "1-9",
         }
+        for author in ("Snorbett, B.", "Blunderwick, A.")  # the pipeline sorts them
     ],
     "method_steps": ["Plant clouds", "Water them"],
     "measure": "Cloud Growth Score",
@@ -94,10 +95,14 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             if self.name == "outline":
                 assert paper.title == "Study of Clouds"
                 return SimpleNamespace(text=f"Outline {feedback}".strip())
+            if self.name == "abstract":
+                return SimpleNamespace(text="abstract\n\nin two paragraphs")
             assert paper.outline == ("Outline Add a survey" if revise else "Outline")
             if self.name in SECTIONS:
                 return SimpleNamespace(text=f"{self.name} {feedback}".strip())
             assert paper.conclusion == "conclusion"
+            assert paper.abstract == "abstract in two paragraphs"
+            assert [item.authors for item in paper.references] == [["Blunderwick, A."], ["Snorbett, B."]]
             assert "plain text without markdown" in prompt
             assert "never ask for real sources" in prompt
             return SimpleNamespace(text=f"Revise\n{self.name} on {paper.method}")

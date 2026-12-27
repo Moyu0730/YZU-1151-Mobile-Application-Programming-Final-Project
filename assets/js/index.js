@@ -217,7 +217,7 @@ function renderPaper() {
     for (const r of p.references) {
       const ref = el("p", "reference", `${apaAuthors(r.authors)} (${r.year}). ${r.title}. `);
       ref.append(el("i", "", [r.journal, r.volume].filter(Boolean).join(", ")));
-      ref.append(`${r.issue ? `(${r.issue})` : ""}${r.pages ? `, ${r.pages}` : ""}.`);
+      ref.append(`${r.issue ? `(${r.issue})` : ""}${r.pages ? `, ${r.pages.replaceAll("-", "\u2013")}` : ""}.`);
       refs.append(ref);
     }
   }

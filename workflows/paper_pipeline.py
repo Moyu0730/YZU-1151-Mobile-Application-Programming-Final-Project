@@ -14,6 +14,7 @@ from core.progress import report
 from paper_agents import METADATA_WRITER, REVIEWERS, WRITERS
 from tools.chart import draw_chart, draw_flowchart
 from tools.checker import check_paper
+from tools.citation import sort_references
 from tools.exporter import export_paper
 from tools.fake_data import generate_fake_data
 from workflows.outline_flow import outline_flow
@@ -64,6 +65,8 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
         prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
     response = await agent.run(prompt)
     text = str(response.text).strip()
+    if section == "abstract":  # printed as one paragraph
+        text = " ".join(text.split())
     return title_case(text) if section == "title" else text
 
 
@@ -93,7 +96,7 @@ async def fill_metadata(paper: Paper) -> Paper:
     uploaded = [{**asdict(figure), "caption": title_case(caption)} for figure, caption in captions]
     flowchart = await asyncio.to_thread(draw_flowchart, reply["method_steps"])
     chart = await asyncio.to_thread(draw_chart, table)
-    return Paper.from_dict(
+    paper = Paper.from_dict(
         {
             **paper.to_dict(),
             "authors": reply["authors"],
@@ -104,6 +107,8 @@ async def fill_metadata(paper: Paper) -> Paper:
             "figures": [asdict(flowchart), asdict(chart), *uploaded],
         }
     )
+    paper.references = sort_references(paper.references)  # the web preview prints them in this order
+    return paper
 
 
 async def review_paper(name: str, paper: Paper) -> tuple[str, str]:

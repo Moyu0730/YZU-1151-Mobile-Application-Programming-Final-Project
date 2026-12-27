@@ -100,6 +100,7 @@ def test_web_preview_prints_the_same_strings() -> None:
         ("Illustration Of A Cat Resting On A Laptop", "Illustration of a Cat Resting on a Laptop"),
         ("the warmth of keyboards: a review", "The Warmth of Keyboards: A Review"),
         ("Why Cats Sit", "Why Cats Sit"),
+        ('cats and "warm" laptops (indoors)', 'Cats and "Warm" Laptops (Indoors)'),
         ("laptop-seeking cats and the iPhone", "Laptop-Seeking Cats and the iPhone"),
     ],
 )
