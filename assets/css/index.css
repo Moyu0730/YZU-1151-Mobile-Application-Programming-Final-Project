@@ -299,7 +299,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 .viewer-bar button:not(:disabled):hover { background: var(--chip); }
 .viewer-bar button:disabled { opacity: .4; cursor: default; }
 #zoom-out, #zoom-in { font-size: 18px; line-height: 1; }
-#zoom-text { min-width: 44px; text-align: center; }
+#zoom-level { width: 68px; height: 26px; padding: 0 2px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: inherit; font: inherit; text-align: center; cursor: pointer; }
 #page-number { width: 38px; height: 26px; padding: 0; text-align: center; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
 .viewer-bar .divider { width: 1px; height: 18px; margin: 0 6px; background: var(--line); }
 .viewer { flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 12px; background: var(--desk);

@@ -223,7 +223,15 @@
     </div>
     <div class="viewer-bar" role="toolbar" aria-label="Page view">
       <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (Ctrl + wheel)">&minus;</button>
-      <output id="zoom-text" aria-label="Zoom">100%</output>
+      <select id="zoom-level" aria-label="Zoom" title="Zoom">
+        <option value="" hidden></option>  <!-- any other zoom, set by index.js -->
+        <option value="0.5">50%</option>
+        <option value="0.75">75%</option>
+        <option value="1">100%</option>
+        <option value="1.25">125%</option>
+        <option value="1.5">150%</option>
+        <option value="2">200%</option>
+      </select>
       <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (Ctrl + wheel)">+</button>
       <span class="divider" aria-hidden="true"></span>
       <button id="fit" type="button"></button>  <!-- "Fit to page" or "Fit to width", set by index.js -->

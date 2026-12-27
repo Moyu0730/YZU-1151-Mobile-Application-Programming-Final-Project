@@ -532,7 +532,10 @@ function applyZoom() {
   pages.style.transform = `scale(${zoom})`;
   $("#viewer-size").style.width = `${width * zoom}px`;
   $("#viewer-size").style.height = `${pages.offsetHeight * zoom}px`;
-  $("#zoom-text").textContent = `${Math.round(zoom * 100)}%`;
+  const level = $("#zoom-level");
+  level.options[0].textContent = `${Math.round(zoom * 100)}%`;
+  level.value = zoom;
+  if (level.selectedIndex < 0) level.selectedIndex = 0;
   $("#zoom-out").disabled = zoom <= ZOOMS[0];
   $("#zoom-in").disabled = zoom >= ZOOMS.at(-1);
   $("#fit").textContent = fit === "width" ? "Fit to page" : "Fit to width";
@@ -578,6 +581,7 @@ $("#viewer").addEventListener("wheel", (event) => {
 }, { passive: false });
 $("#zoom-in").addEventListener("click", () => stepZoom(1));
 $("#zoom-out").addEventListener("click", () => stepZoom(-1));
+$("#zoom-level").addEventListener("change", (event) => changeZoom(() => { fit = null; zoom = Number(event.target.value); }));
 $("#fit").addEventListener("click", () => changeZoom(() => { fit = fit === "width" ? "page" : "width"; }));
 $("#page-number").addEventListener("keydown", (event) => { if (event.key === "Enter") event.target.blur(); });
 $("#page-number").addEventListener("focus", (event) => event.target.select());
