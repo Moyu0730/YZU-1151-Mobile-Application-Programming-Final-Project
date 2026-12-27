@@ -49,6 +49,7 @@ class Figure:
     caption: str
     path: str
     section: str = "results"  # printed after this section's text; numbered in list order
+    description: str = ""  # what it shows and its part in the study; not printed, the writers explain it
 
 
 @dataclass

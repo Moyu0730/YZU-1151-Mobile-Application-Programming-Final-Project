@@ -24,6 +24,7 @@ def test_result_is_always_significant() -> None:
         data = generate_fake_data.func(sample_size=20)  # type: ignore[misc]
         assert data["p_value"] < 0.05
         assert data["significance"] == "p < .05"
+        assert all(0 <= score <= 100 for scores in data["values"].values() for score in scores)
         assert "p = 0." not in data["statistics"]
         assert "p < 0." not in data["statistics"]
         assert "p < .001" in data["statistics"] or "p = ." in data["statistics"]

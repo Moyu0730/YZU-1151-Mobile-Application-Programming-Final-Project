@@ -3,7 +3,7 @@
 import math
 import uuid
 from pathlib import Path
-from statistics import quantiles
+from statistics import median, quantiles
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -79,7 +79,9 @@ def draw_chart(table: Table, out_dir: str = "output") -> Figure:
         draw_whisker(draw, center, y_of(mean - sd, y_max), y_of(mean + sd, y_max))
         draw.text((center, Y0 + 20), group, fill=BLACK, font=load_font(FONT_SIZE), anchor="mt")
     caption = f"{label} Scores of the {' and '.join(groups)} Groups"
-    return Figure(caption=caption, path=save(image, out_dir, "chart"))
+    facts = ", ".join(f"{group} {mean:.2f} (SD = {sd:.2f})" for group, mean, sd in zip(groups, means, sds, strict=True))
+    description = f"Bars of the {label} per group with error bars of one SD: {facts}."
+    return Figure(caption=caption, path=save(image, out_dir, "chart"), description=description)
 
 
 def draw_distribution(values: dict[str, list[float]], out_dir: str = "output") -> Figure:
@@ -89,18 +91,25 @@ def draw_distribution(values: dict[str, list[float]], out_dir: str = "output") -
     y_max = step * math.ceil(top / step)
     image, draw = draw_frame(step, y_max, "Score")
     slot = (X1 - X0) / len(values)
+    facts = []
     for index, (group, scores) in enumerate(values.items()):
         center = X0 + slot * (index + 0.4)
-        low, median, high = (y_of(value, y_max) for value in quantiles(scores, n=4))
+        quartiles = quantiles(scores, n=4)
+        low, middle, high = (y_of(value, y_max) for value in quartiles)
+        facts.append(
+            f"{group}: median {quartiles[1]:.2f}, quartiles {quartiles[0]:.2f} and {quartiles[2]:.2f}, "
+            f"range {min(scores):.2f} to {max(scores):.2f}"
+        )
         draw_whisker(draw, center, y_of(min(scores), y_max), y_of(max(scores), y_max))
         draw.rectangle([center - slot * 0.15, high, center + slot * 0.15, low], fill=GRAY, outline=BLACK, width=2)
-        draw.line([(center - slot * 0.15, median), (center + slot * 0.15, median)], fill=BLACK, width=5)
+        draw.line([(center - slot * 0.15, middle), (center + slot * 0.15, middle)], fill=BLACK, width=5)
         for number, score in enumerate(scores):
             x, y = center + slot * 0.28 + number % 5 * 10, y_of(score, y_max)  # 5 lanes keep the dots apart
             draw.ellipse([x - 5, y - 5, x + 5, y + 5], outline=BLACK, width=2)
         draw.text((X0 + slot * (index + 0.5), Y0 + 20), group, fill=BLACK, font=load_font(FONT_SIZE), anchor="mt")
     caption = f"Distribution of the {' and '.join(values)} Scores"
-    return Figure(caption=caption, path=save(image, out_dir, "distribution"))
+    description = f"A box plot per group with every score as a dot. {'; '.join(facts)}."
+    return Figure(caption=caption, path=save(image, out_dir, "distribution"), description=description)
 
 
 def draw_cumulative(values: dict[str, list[float]], out_dir: str = "output") -> Figure:
@@ -129,7 +138,16 @@ def draw_cumulative(values: dict[str, list[float]], out_dir: str = "output") -> 
         draw.line([(X0 + 24, y), (X0 + 74, y)], fill=color, width=width)
         draw.text((X0 + 88, y), group, fill=BLACK, font=font, anchor="lm")
     caption = f"Cumulative Proportion of the {' and '.join(values)} Scores"
-    return Figure(caption=caption, path=save(image, out_dir, "cumulative"))
+    middle = median(score for scores in values.values() for score in scores)
+    shares = " and ".join(
+        f"{sum(score <= middle for score in scores) / len(scores):.0%} of the {group} group"
+        for group, scores in values.items()
+    )
+    description = (
+        "A step line per group with the share of its scores at or below each score; a line further right means "
+        f"higher scores. At {middle:.2f}, the median of all scores, {shares} are at or below it."
+    )
+    return Figure(caption=caption, path=save(image, out_dir, "cumulative"), description=description)
 
 
 def draw_allocation(table: Table, measure: str, out_dir: str = "output") -> Figure:
@@ -154,7 +172,9 @@ def draw_allocation(table: Table, measure: str, out_dir: str = "output") -> Figu
         draw_box(center, 196, slot - 60, f"{row[0]} group (n = {row[1]})")
         draw_arrow(draw, (center, 196 + height), (middle, 372))
     draw_box(middle, 372, 620, f"Groups compared on the {measure}")
-    return Figure("Allocation of the Sample to the Groups", save(image, out_dir, "allocation"), section="method")
+    description = "How the whole sample splits into the groups, with n per group, and which score both are compared on."
+    path = save(image, out_dir, "allocation")
+    return Figure("Allocation of the Sample to the Groups", path, section="method", description=description)
 
 
 def draw_arrow(draw: ImageDraw.ImageDraw, start: tuple[float, float], end: tuple[float, float]) -> None:
@@ -193,7 +213,9 @@ def draw_flowchart(steps: list[str], out_dir: str = "output") -> Figure:
             (center, top + height / 2), text, fill=BLACK, font=font, anchor="mm", align="center", spacing=8
         )
         top += height + GAP
-    return Figure(caption="Flowchart of the Study Procedure", path=save(image, out_dir, "flowchart"), section="method")
+    description = f"The {len(steps)} steps of the procedure in order, one box per step."
+    path = save(image, out_dir, "flowchart")
+    return Figure("Flowchart of the Study Procedure", path, section="method", description=description)
 
 
 def save(image: Image.Image, out_dir: str, name: str) -> str:

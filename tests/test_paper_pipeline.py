@@ -2,6 +2,7 @@ import asyncio
 import contextvars
 import json
 from collections.abc import Callable
+from dataclasses import asdict
 from importlib import import_module
 from types import SimpleNamespace
 from typing import Any
@@ -12,7 +13,8 @@ from app_web import Run, drive, find_pipeline
 from core.paper import SECTIONS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
-CHART = Figure("Mean Scores", "output/chart.png")
+READ = Figure("A Cloud in a Pot", "output/cloud.png", "method", "A cloud in a pot, the subject of the study.")
+CHART = Figure("Mean Scores", "output/chart.png", description="Control 50.00, Treatment 60.00")
 DISTRIBUTION = Figure("Distribution", "output/distribution.png")
 CUMULATIVE = Figure("Cumulative", "output/cumulative.png")
 ALLOCATION = Figure("Allocation", "output/allocation.png", section="method")
@@ -34,7 +36,6 @@ METADATA = {
     ],
     "method_steps": ["Plant clouds", "Water them"],
     "measure": "Cloud Growth Score",
-    "figure_captions": ["A Cloud In A Pot"],  # the pipeline fixes it to APA title case
 }
 
 
@@ -62,26 +63,33 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
         async def __aexit__(self, *_: object) -> None:
             return None
 
-        async def run(self, prompt: str) -> SimpleNamespace:
+        async def run(self, prompt: Any) -> SimpleNamespace:
             calls.append(self.name)
+            if self.name == "figures":  # gets the images themselves, before the title is written
+                assert calls == ["figures"]
+                assert [content.type for content in prompt.contents] == ["text", "data"]
+                item = {**asdict(READ), "caption": "A Cloud In A Pot"}  # the pipeline fixes it to APA title case
+                return SimpleNamespace(text=json.dumps({"figures": [item]}))
             data, _, feedback = prompt.split("Paper: ", 1)[1].partition(
                 "\nRevise the existing section using this advisor feedback: "
             )
             paper = Paper.from_dict(json.loads(data))
             if self.name in ("title", "outline", "metadata"):
-                assert paper.figures == [UPLOADED]
+                assert paper.figures == [READ]
                 assert not paper.references
             else:
-                drawn = [FLOWCHART, ALLOCATION, CHART, DISTRIBUTION, CUMULATIVE]
-                assert paper.figures == [*drawn, Figure("A Cloud in a Pot", UPLOADED.path)]
+                assert paper.figures == [FLOWCHART, ALLOCATION, READ, CHART, DISTRIBUTION, CUMULATIVE]
                 assert paper.keywords == METADATA["keywords"]
                 assert ("Cite only the references of the paper" in prompt) == (self.name in SECTIONS)
             assert ("Report exactly these statistics as plain text (the exporter sets the italics): t(" in prompt) == (
                 self.name == "results"
             )
-            assert ("these figures: Figure 3, Figure 4, Figure 5, Figure 6." in prompt) == (self.name == "results")
-            method_line = "refer to Figure 1, Figure 2: 1. Plant clouds 2. Water them"
-            assert (method_line in prompt) == (self.name == "method")
+            assert ("The paper prints the images" in prompt) == (self.name in ("title", "outline"))
+            upload_line = "- Figure 3, A Cloud in a Pot: A cloud in a pot, the subject of the study."
+            assert (upload_line in prompt) == (self.name in ("method", "conclusion"))
+            chart_line = "- Figure 4, Mean Scores: Control 50.00, Treatment 60.00"
+            assert (chart_line in prompt) == (self.name in ("results", "conclusion"))
+            assert ("in this order: 1. Plant clouds 2. Water them" in prompt) == (self.name == "method")
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
                 assert " Write about " in prompt
@@ -126,6 +134,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
     monkeypatch.setattr(module, "WRITERS", {name: FakeAgent(name) for name in SECTIONS})
     monkeypatch.setattr(module, "REVIEWERS", [FakeAgent(name) for name in names])
     monkeypatch.setattr(module, "METADATA_WRITER", FakeAgent("metadata"))
+    monkeypatch.setattr(module, "FIGURE_READER", FakeAgent("figures"))
+    monkeypatch.setattr(module, "load_image", lambda path: (b"png-bytes", "image/png"))
     monkeypatch.setattr(module, "draw_chart", lambda table: CHART)
     monkeypatch.setattr(module, "draw_flowchart", lambda steps: FLOWCHART)
     monkeypatch.setattr(module, "draw_allocation", lambda table, measure: ALLOCATION)
@@ -180,6 +190,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             {"checks": [{"label": errors[0] if errors else "Paper format", "ok": not errors}]}
         ]
         assert calls.count("metadata") == 1
+        assert calls.count("figures") == 1  # a resume after an advisor pause does not look again
         for name in (*SECTIONS, *names):
             assert calls.count(name) == 1 + int(revise and name in ("outline", "method", *names))
         assert calls.count("checker") == 1

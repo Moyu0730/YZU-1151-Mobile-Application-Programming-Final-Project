@@ -47,6 +47,13 @@ def test_draws_the_scores_and_the_allocation(monkeypatch: pytest.MonkeyPatch, tm
         ("Cumulative Proportion of the Control and Treatment Scores", "results"),
         ("Allocation of the Sample to the Groups", "method"),
     ]
+    # The writers explain a figure from these facts, so they must match what is drawn.
+    assert "Control: median 40.00, quartiles 4.75 and 50.75, range -3.00 to 60.00" in figures[0].description
+    assert (
+        "At 46.75, the median of all scores, 80% of the Control group and 20% of the Treatment"
+        in figures[1].description
+    )
+    assert all(figure.description for figure in figures)
     for figure in figures:
         assert figure.caption == title_case(figure.caption)  # the checker requires it
         with Image.open(tmp_path / figure.path) as image:

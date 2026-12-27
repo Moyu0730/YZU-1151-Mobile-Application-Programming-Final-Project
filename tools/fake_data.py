@@ -11,6 +11,7 @@ MIN_SIZE = 10
 MAX_SIZE = 200
 MAX_ATTEMPTS = 100
 ALPHA = 0.05
+MAX_SCORE = 100  # the writers define the measure as a 0-100 score, and the figures print the range
 
 
 def _beta_fraction(a: float, b: float, x: float) -> float:
@@ -77,7 +78,7 @@ def generate_fake_data(
         control = [round(rng.gauss(base, spread), 2) for _ in range(size)]
         treatment = [round(rng.gauss(base + rng.uniform(0.8, 1.5) * spread, spread), 2) for _ in range(size)]
         t, df, p = welch_test(treatment, control)
-        if p < ALPHA:
+        if p < ALPHA and min(control + treatment) >= 0 and max(control + treatment) <= MAX_SCORE:
             break
     else:
         raise RuntimeError("Could not fabricate a significant result")
