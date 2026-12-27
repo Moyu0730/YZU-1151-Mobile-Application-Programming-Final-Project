@@ -16,7 +16,7 @@ from core.progress import report
 from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
 from tools.checker import check_paper
-from tools.citation import sort_references
+from tools.citation import CITATION, format_reference
 from tools.exporter import export_paper
 from tools.fake_data import generate_fake_data
 from tools.image_input import load_image
@@ -102,10 +102,18 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
         prompt += f"\nThe Mean and SD in {table_label(1)} are of the {paper.measure}; name it when you report them."
     if section == "related_work":
         prompt += "\nCite every reference of the paper at least once."
-    if paper.references:
+    if section == "abstract":
+        prompt += "\nCite nothing in the abstract."
+    elif paper.references:
+        listed = "\n".join(
+            f"[{number}] {format_reference(reference).replace('*', '')}"
+            for number, reference in enumerate(paper.references, start=1)
+        )
         prompt += (
-            "\nCite only the references of the paper, in APA form: "
-            "(Surname, Year), (Surname & Surname, Year) or (Surname et al., Year)."
+            "\nCite only the references of the paper, in IEEE form: the number in square brackets before the "
+            "punctuation, such as [2] or [2], [5]. Never write a year with it; to name the authors, write "
+            "Surname and Surname [2], or Surname et al. [2] for three or more. Use square brackets for nothing else."
+            f"\n{listed}"
         )
     prompt += "\nWrite statistics without spaces around the signs, such as M=5.21 and p<.001."
     prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
@@ -115,7 +123,7 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
     text = re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(str(response.text)))
     if section == "abstract":  # printed as one paragraph
-        text = " ".join(text.split())
+        text = " ".join(re.sub(rf"\s*{CITATION.pattern}", "", text).split())
     return title_case(text) if section == "title" else text
 
 
@@ -173,7 +181,7 @@ async def fill_metadata(paper: Paper) -> Paper:
         await asyncio.to_thread(draw_distribution, data["values"]),
         await asyncio.to_thread(draw_cumulative, data["values"]),
     ]
-    paper = Paper.from_dict(
+    return Paper.from_dict(
         {
             **paper.to_dict(),
             "authors": reply["authors"],
@@ -185,8 +193,6 @@ async def fill_metadata(paper: Paper) -> Paper:
             "figures": [asdict(figure) for figure in sorted([*drawn, *paper.figures], key=lambda f: f.section)],
         }
     )
-    paper.references = sort_references(paper.references)  # the web preview prints them in this order
-    return paper
 
 
 async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
@@ -196,7 +202,7 @@ async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
         "Review the paper in English, as plain text without markdown (the page shows it as is). "
         "Its journals, authors and data are invented on purpose: judge it as if they were real "
         "and never ask for real sources. Lines between $$ signs are printed as numbered equations; "
-        "use no $ signs in your reply. "
+        "use no $ signs in your reply. Citations such as [2] count through its list of references. "
         "Start with a short verdict on the first line, "
         f"then give your comments on the following lines.\nPaper: {json.dumps(paper.to_dict())}"
     )

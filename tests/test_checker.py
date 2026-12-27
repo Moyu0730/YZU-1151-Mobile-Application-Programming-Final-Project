@@ -24,26 +24,23 @@ def make_paper(abstract_words: int = 180, method_words: int = 420) -> Paper:
         topic="cats",
         title="Quantum Naps in Domestic Cats",
         abstract=words(abstract_words),
-        introduction=f"{words(300)} (Alpha, 2023).",
-        related_work=f"{words(300)} (Beta & Gamma, 2022).",
+        introduction=f"{words(300)} [1].",
+        related_work=f"{words(300)} [2], [3].",
         method=words(method_words),
-        results=f"{words(300)} (Delta et al., 2021).",
+        results=f"{words(300)} [4]\u2013[{MIN_REFERENCES}].",
         conclusion=words(300),
         keywords=["cats", "naps", "quantum"],
         authors=[Author("Zorblax Quimby", "Institute of Nothing")],
         figures=[Figure("Cat Nap Curve", "output/figure.png")],
         tables=[Table("Nap Metrics", ["Group", "n", "M", "SD"], [["Cats", "30", "4.20", "1.10"]])],
         references=[
-            Reference(["Abe Alpha"], 2023, "First", "Journal of Imaginary Results", 1, 1, "1-10"),
-            Reference(["Bo Beta", "Cy Gamma"], 2022, "Second", "Journal of Imaginary Results", 2, 1, "11-20"),
-            Reference(
-                ["Dee Delta", "Eli Echo", "Fay Fox"], 2021, "Third", "Journal of Imaginary Results", 3, 1, "21-30"
-            ),
+            Reference(["Abe Alpha"], 2010 + number, f"Work {number}", "Journal of Imaginary Results", 1, 1, "1-10")
+            for number in range(1, MIN_REFERENCES + 1)
         ],
     )
 
 
-def test_passes_a_valid_apa_paper() -> None:
+def test_passes_a_valid_paper() -> None:
     assert check_paper(make_paper()) == []
 
 
@@ -111,21 +108,14 @@ def test_enforces_keyword_figure_table_and_reference_counts() -> None:
 
 def test_checks_in_text_citations_and_references_both_ways() -> None:
     unmatched = make_paper()
-    unmatched.introduction += " (Ghost, 2024)"
-    assert any("Ghost, 2024" in error for error in check_paper(unmatched))
+    unmatched.introduction += f" [{MIN_REFERENCES + 1}]"
+    assert check_paper(unmatched) == [f"Citation has no matching reference: [{MIN_REFERENCES + 1}]"]
 
     uncited = make_paper()
-    uncited.references.append(Reference(["Orin Vale"], 2024, "Fourth", "Journal of Imaginary Results", 4, 1, "31-40"))
-    assert any("Vale (2024)" in error for error in check_paper(uncited))
-
-    narrative = make_paper()
-    narrative.introduction = f"{words(300)} Alpha (2023) observed naps."
-    assert check_paper(narrative) == []
-
-    multi = make_paper()
-    multi.introduction = f"{words(300)} (Alpha, 2023; Beta & Gamma, 2022)."
-    multi.related_work = words(300)
-    assert check_paper(multi) == []
+    uncited.related_work = words(300)
+    assert check_paper(uncited) == [
+        f"Reference is not cited in the text: [{number}] Work {number}" for number in (2, 3)
+    ]
 
 
 def test_blocks_real_researchers_in_authors_references_and_introduction() -> None:
@@ -135,7 +125,6 @@ def test_blocks_real_researchers_in_authors_references_and_introduction() -> Non
 
     real_reference = make_paper()
     real_reference.references.append(Reference(["Einstein, A."], 1905, "T", "J", 1, 1, "1-2"))
-    real_reference.related_work += " (Einstein, 1905)"
     assert any("Albert Einstein" in error for error in check_paper(real_reference))
 
     in_introduction = make_paper()

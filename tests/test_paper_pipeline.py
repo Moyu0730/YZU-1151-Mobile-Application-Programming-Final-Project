@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from app_web import Run, drive, find_pipeline
-from core.paper import SECTIONS, Figure, Paper
+from core.paper import BODY_SECTIONS, SECTIONS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
 READ = Figure("A Cloud in a Pot", "output/cloud.png", "method", "A cloud in a pot, the subject of the study.")
@@ -32,7 +32,7 @@ METADATA = {
             "issue": 2,
             "pages": "1-9",
         }
-        for author in ("Snorbett, B.", "Blunderwick, A.")  # the pipeline sorts them
+        for author in ("Snorbett, B.", "Blunderwick, A.")  # numbered later by the first citation
     ],
     "method_steps": ["Plant clouds", "Water them"],
     "measure": "Cloud Growth Score",
@@ -80,7 +80,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             else:
                 assert paper.figures == [FLOWCHART, ALLOCATION, READ, CHART, DISTRIBUTION, CUMULATIVE]
                 assert paper.keywords == METADATA["keywords"]
-                assert ("Cite only the references of the paper" in prompt) == (self.name in SECTIONS)
+                assert ("B. Snorbett, \u201cClouds,\u201d J, vol. 1" in prompt) == (self.name in BODY_SECTIONS)
             assert ("Report exactly these statistics as plain text (the exporter sets the italics): t(" in prompt) == (
                 self.name == "results"
             )
@@ -110,13 +110,16 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.title == "Study of Clouds"
                 return SimpleNamespace(text=f"Outline {feedback}".strip())
             if self.name == "abstract":
-                return SimpleNamespace(text="*abstract*\n\nin **two** paragraphs, p < .001")
+                return SimpleNamespace(text="*abstract*\n\nin **two** paragraphs [1], p < .001")
             assert paper.outline == ("Outline Add a survey" if revise else "Outline")
+            if self.name == "related_work":
+                return SimpleNamespace(text="Seen in [2] and [1]")
             if self.name in SECTIONS:
                 return SimpleNamespace(text=f"{self.name} {feedback}".strip())
             assert paper.conclusion == "conclusion"
             assert paper.abstract == "abstract in two paragraphs, p<.001"
             assert [item.authors for item in paper.references] == [["Blunderwick, A."], ["Snorbett, B."]]
+            assert paper.related_work == "Seen in [1] and [2]"
             assert "plain text without markdown" in prompt
             assert "never ask for real sources" in prompt
             return SimpleNamespace(text=f"Revise\n{self.name} on {paper.method}")

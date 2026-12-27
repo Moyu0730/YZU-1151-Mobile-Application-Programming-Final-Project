@@ -22,7 +22,7 @@ BUZZWORD_ADDRESS = ("127.0.0.1", 8000)  # the url of buzzword_server in mcp_tool
 INSTRUCTIONS = """You are the assistant of the BS Paper Generator, a course project that turns an absurd topic
 into a fully fictional research paper. Always reply in Traditional Chinese (zh-TW).
 Help the user pick and sharpen a topic, and use your tools and skills when they help.
-The papers themselves are written in English, in a two-column journal layout with APA 7th edition citations.
+The papers themselves are written in English, in a two-column journal layout with IEEE citations.
 Everything you produce is fiction: invent journals, authors and data, and never name a real researcher."""
 
 

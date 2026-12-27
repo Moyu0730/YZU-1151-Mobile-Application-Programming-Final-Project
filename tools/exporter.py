@@ -30,13 +30,14 @@ from core.paper import (
     Table,
     figure_label,
     keywords_line,
+    links,
     place_after,
     table_label,
 )
 from tools import word_layout
 from tools.chart import load_font
 from tools.checker import check_paper
-from tools.citation import format_reference, sort_references
+from tools.citation import format_reference
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ AUTHOR_SIZE = Pt(11)
 FONT_SIZE = Pt(10)
 SMALL_SIZE = Pt(9)  # header, affiliations, captions, tables and references
 TEXT_COLOR = RGBColor(0, 0, 0)
+LINK_COLOR = RGBColor(0x00, 0x00, 0x80)  # dark blue without a line, as in conference papers
 WATERMARK_COLOR = RGBColor(0xA6, 0xA6, 0xA6)
 INDENT_NONE = Cm(0)
 INDENT = Cm(0.4)
@@ -63,6 +65,7 @@ NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
 EQUATION_GAP = Pt(4)
 STRUT_LINE = Pt(13)  # a line of a fraction in brackets
+REFERENCE_INDENT = Cm(0.65)  # the text of a reference stands beside its number
 CAPTION_GAP = Pt(5)  # between a figure or table and the caption below it
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 
@@ -191,6 +194,7 @@ def _add_equation(document: Any, text: str, number: int) -> None:
     line = _math("e", *_math_nodes(equation.parse(text)), _math("r", mark), _math_run(f"({number})", font=FONT_NAME))
     array = _math("eqArr", _math("eqArrPr", _math("maxDist", val="1")), line)
     paragraph._p.append(_math("oMathPara", _math("oMath", array)))
+    _bookmark(paragraph, f"eq_{number}")
 
 
 def _add_stat_text(paragraph: Paragraph, text: str, *, size: Pt = FONT_SIZE) -> None:
@@ -207,18 +211,62 @@ def _add_stat_text(paragraph: Paragraph, text: str, *, size: Pt = FONT_SIZE) -> 
     _add_statistics(paragraph, text[position:], size)
 
 
+def _bookmark(paragraph: Paragraph, name: str) -> None:
+    """Make a paragraph the target of the links to `name`, such as fig_1."""
+    start, end = OxmlElement("w:bookmarkStart"), OxmlElement("w:bookmarkEnd")
+    number = str(len(paragraph.part.element.findall(f".//{qn('w:bookmarkStart')}")) + 1)
+    for mark in (start, end):
+        mark.set(qn("w:id"), number)
+    start.set(qn("w:name"), name)
+    first = paragraph._p.pPr
+    if first is None:
+        paragraph._p.insert(0, start)
+    else:
+        first.addnext(start)
+    paragraph._p.append(end)
+
+
+def _add_text(paragraph: Paragraph, text: str, size: Pt) -> None:
+    """Add plain text; the numbers of citations, figures, tables and equations in it link to them."""
+    last = 0
+    for start, end, name in links(text):
+        if start > last:
+            _add_run(paragraph, text[last:start], size=size)
+        run = _add_run(paragraph, text[start:end], size=size)
+        run.font.color.rgb = LINK_COLOR
+        link = OxmlElement("w:hyperlink")
+        link.set(qn("w:anchor"), name)
+        link.set(qn("w:history"), "1")
+        run._element.addprevious(link)
+        link.append(run._element)
+        last = end
+    if last < len(text):
+        _add_run(paragraph, text[last:], size=size)
+
+
+def _drop_dead_links(document: Any) -> None:
+    """A link to something the paper does not have becomes plain text."""
+    body = document.element.body
+    names = {mark.get(qn("w:name")) for mark in body.iter(qn("w:bookmarkStart"))}
+    for link in list(body.iter(qn("w:hyperlink"))):
+        if link.get(qn("w:anchor")) not in names:
+            for run in link.findall(qn("w:r")):
+                run.rPr.find(qn("w:color")).set(qn("w:val"), str(TEXT_COLOR))
+                link.addprevious(run)
+            link.getparent().remove(link)
+
+
 def _add_statistics(paragraph: Paragraph, text: str, size: Pt) -> None:
     text = text.replace("$$", "")  # around an equation that cannot be read
     last = 0
     for match in STAT_SYMBOL.finditer(text):
         if match.start() > last:
-            _add_run(paragraph, text[last : match.start()], size=size)
+            _add_text(paragraph, text[last : match.start()], size)
         value = STAT_VALUE.match(text, match.end())
         rest = "".join(value.groups()) if value else ""  # M=5.2 or t(58)=4.12 is one equation
         paragraph._p.append(_math("oMath", _math_run(match.group() + rest, size=size)))
         last = value.end() if value else match.end()
-    if last < len(text):
-        _add_run(paragraph, text[last:], size=size)
+    _add_text(paragraph, text[last:], size)
 
 
 def _add_paragraph(
@@ -477,7 +525,9 @@ def _add_table(document: Any, number: int, table: Table) -> None:
         _add_caption(document, table_label(number), table.caption)
         return
     # A table has no space of its own above it.
-    _add_paragraph(document, keep_with_next=True).paragraph_format.line_spacing = BLOCK_GAP
+    spacer = _add_paragraph(document, keep_with_next=True)
+    spacer.paragraph_format.line_spacing = BLOCK_GAP
+    _bookmark(spacer, f"tab_{number}")
     grid = document.add_table(rows=1, cols=len(table.headers))
     for column_index, (cell, header) in enumerate(zip(grid.rows[0].cells, table.headers, strict=True)):
         _populate_cell(cell, header, column_index, is_header=True)
@@ -502,6 +552,7 @@ def _add_figure(document: Any, number: int, figure: Figure) -> None:
     picture = image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=_column_width(document))
     if picture.height > MAX_FIGURE_HEIGHT:
         picture.width, picture.height = picture.width * MAX_FIGURE_HEIGHT // picture.height, MAX_FIGURE_HEIGHT
+    _bookmark(image_paragraph, f"fig_{number}")
     _add_caption(document, figure_label(number), figure.caption)
 
 
@@ -545,17 +596,19 @@ def build_document(paper: Paper) -> Any:
         _add_body(document, paper, name)
 
     _add_heading(document, HEADINGS["references"])
-    for reference in sort_references(paper.references):
-        _add_paragraph(
+    for number, reference in enumerate(paper.references, start=1):
+        entry = _add_paragraph(
             document,
-            format_reference(reference),
+            f"[{number}]\t{format_reference(reference)}",
             align=WD_ALIGN_PARAGRAPH.JUSTIFY,
             size=SMALL_SIZE,
-            left_indent=INDENT,
-            first_line_indent=-INDENT,
+            left_indent=REFERENCE_INDENT,
+            first_line_indent=-REFERENCE_INDENT,
             space_after=Pt(2),
             parse_italics=True,
         )
+        _bookmark(entry, f"ref_{number}")
+    _drop_dead_links(document)
     return document
 
 

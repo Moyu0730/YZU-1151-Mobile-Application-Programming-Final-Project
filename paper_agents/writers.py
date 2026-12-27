@@ -50,7 +50,7 @@ WRITERS: dict[str, Agent[Any]] = {
         name="RelatedWorkWriter",
         instructions=(
             "Write the Related Work section in English. Describe coherent prior work "
-            "that cites every reference of the paper at least once, in APA form. "
+            "that cites every reference of the paper at least once, in the form the prompt gives. "
             + SERIOUS
             + "Return only the section text, no heading, no markdown."
         ),
@@ -137,7 +137,8 @@ METADATA_WRITER: Agent[Any] = Agent(
         "authors is a list of 2 to 4 fictional people, each with a name in Given "
         "Surname form and a fictional affiliation, using 1 to 3 fictional affiliations "
         "in total. keywords is a list of 3 to 5 keywords, lowercase except proper nouns. "
-        "references is a list of 3 to 6 fictional articles, each with authors as "
+        "references is a list of 12 different fictional articles on what the paper builds "
+        "on, each with 1 to 4 authors as "
         "Surname, F., a title in sentence case, a journal from list_fake_journals or "
         "invented in Title Case, a year, a volume, an issue, and pages as first-last. "
         "measure is the outcome score the two groups are compared on, 2 to 5 words in "
@@ -147,7 +148,7 @@ METADATA_WRITER: Agent[Any] = Agent(
         "groups; these steps are drawn as the Method flowchart. When the "
         "paper has figures, their descriptions say what the images show: make the "
         "steps and the measure fit them. Use list_fake_journals to pick fictional journals and "
-        "authors for the references. Never name a real researcher or a real journal."
+        "authors for some of the references, and invent the rest. Never name a real researcher or a real journal."
     ),
     tools=[FAKE_JOURNAL_SERVER],
     default_options={"store": False},

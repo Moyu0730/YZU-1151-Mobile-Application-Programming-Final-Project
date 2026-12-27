@@ -357,11 +357,57 @@ function skeleton(parent, lines = 3) {
   for (let i = 0; i < lines; i++) parent.append(el("span", i === lines - 1 ? "skeleton short" : "skeleton"));
 }
 
-function apaAuthors(authors) {
-  return authors.length > 1 ? `${authors.slice(0, -1).join(", ")}, & ${authors.at(-1)}` : authors.join("");
+// IEEE, as in tools/citation.py: initials first, "et al." for more than six.
+function authorNames(authors) {
+  const names = authors.map((name) => {
+    const [surname, given] = name.includes(",") ? name.split(/,\s*(.*)/) : [name.split(" ").at(-1), name.split(" ").slice(0, -1).join(" ")];
+    const initials = given.replace(/\.(?!-)/g, ". ").split(/\s+/).filter(Boolean)
+      .map((word) => word.replace(/\.$/, "").split("-").filter(Boolean).map((part) => `${part[0].toUpperCase()}.`).join("-"));
+    return [...initials, surname.trim()].join(" ");
+  });
+  if (names.length > 6) return [names[0], " ", el("i", "", "et al.")];
+  return [names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`];
 }
 
-// "Figure 1. Caption", below a figure and above a table.
+function referenceNode(r, number) {
+  const node = el("p", "reference");
+  node.id = `ref-${number}`;
+  const title = r.title.trim().replace(/\.$/, "");
+  const pages = r.pages.replaceAll("-", "\u2013");
+  node.append(el("span", "number", `[${number}]`), ...authorNames(r.authors),
+              `, \u201c${title}${/[?!]$/.test(title) ? "" : ","}\u201d `, el("i", "", r.journal),
+              `, vol. ${r.volume}, no. ${r.issue}, ${pages.includes("\u2013") ? "pp." : "p."} ${pages}, ${r.year}.`);
+  return node;
+}
+
+// The numbers of citations, figures, tables and equations link to them, as links() in core/paper.py.
+const LISTED = "(\\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\\d+)*)";
+const LINKED = new RegExp(`\\[(\\d+)\\]|\\bEquation \\((\\d+)\\)|\\b${FIGURE_LABEL}s? ${LISTED}|\\b${TABLE_LABEL}s? ${LISTED}`, "g");
+
+function addLinks(root) {
+  root.querySelectorAll(".equation").forEach((node, i) => { node.id = `eq-${i + 1}`; });
+  for (const p of root.querySelectorAll("p:not(.reference)")) {
+    for (const node of [...p.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE)) {
+      const parts = [];
+      let last = 0;
+      for (const match of node.data.matchAll(LINKED)) {
+        const kind = ["ref", "eq", "fig", "tab"][match.slice(1).findIndex(Boolean)];
+        const from = match.index + match[0].search(/[[(\d]/);
+        for (const number of match[0].slice(from - match.index).matchAll(/[[(]\d+[\])]|\d+/g)) {
+          const id = `${kind}-${number[0].replace(/\D/g, "")}`;
+          if (!root.querySelector(`#${id}`)) continue;
+          const link = el("a", "", number[0]);
+          link.href = `#${id}`;
+          parts.push(node.data.slice(last, from + number.index), link);
+          last = from + number.index + number[0].length;
+        }
+      }
+      if (parts.length) node.replaceWith(...parts, node.data.slice(last));
+    }
+  }
+}
+
+// "Figure 1. Caption", below a figure or table.
 function captionNode(label, number, caption) {
   const line = el("div", "caption");
   line.append(el("i", "", `${label} ${number}.`), ` ${caption}`);
@@ -372,6 +418,7 @@ const imageSizes = new Map();  // image URL -> [width, height]
 
 function figureNode({ caption, path }, number) {
   const figure = el("figure", "figure");
+  figure.id = `fig-${number}`;
   const image = el("img");
   image.src = `/${path}`;
   image.alt = caption;
@@ -388,6 +435,7 @@ function figureNode({ caption, path }, number) {
 
 function tableNode({ caption, headers, rows }, number) {
   const wrap = el("div", "table");
+  wrap.id = `tab-${number}`;
   const table = el("table");
   const headRow = el("tr");
   headers.forEach((h) => { const th = el("th"); th.append(STAT_HEADER.test(h) ? mathElement(["name", h]) : h); headRow.append(th); });
@@ -547,13 +595,9 @@ function renderPaper() {
 
   if (p.references?.length) {
     text.append(el("h3", "", PAPER_HEADINGS.references));
-    for (const r of p.references) {
-      const ref = el("p", "reference", `${apaAuthors(r.authors)} (${r.year}). ${r.title}. `);
-      ref.append(el("i", "", [r.journal, r.volume].filter(Boolean).join(", ")));
-      ref.append(`${r.issue ? `(${r.issue})` : ""}${r.pages ? `, ${r.pages.replaceAll("-", "\u2013")}` : ""}.`);
-      text.append(ref);
-    }
+    text.append(...p.references.map((r, i) => referenceNode(r, i + 1)));
   }
+  addLinks(text);
   const blocks = [...text.children];
   blocks.forEach((block, i) => { if (block.matches("p") && !blocks[i - 1].matches("h3, .equation")) block.classList.add("indent"); });
   layOut(blocks, sheet);

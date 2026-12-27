@@ -9,6 +9,7 @@ from agent_framework import RunContext, step
 
 from core.paper import BODY_SECTIONS, MAX_RETRY, Paper
 from core.progress import report
+from tools.citation import number_citations
 
 REVIEWER_NAMES = ("strict", "savage", "off_topic")
 REVISABLE_SECTIONS = (*BODY_SECTIONS, "abstract")
@@ -84,4 +85,5 @@ async def review_flow(paper: Paper, reviewer: Reviewer, writer: RevisionWriter) 
         draft.retries[section] = attempt
         text = await rewrite_section(section, attempt, draft, writer, answer.get("feedback") or "")
         setattr(draft, section, text)
+        draft = number_citations(draft)
         round_number += 1

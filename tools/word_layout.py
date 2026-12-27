@@ -87,7 +87,10 @@ class _Layout:
             """Whether a word ends on another line; a new line, column or page always changes the height."""
             return abs(height(word[1]) - line) > INDEX_SHIFT
 
-        text = self.document.Range(start, end).Text
+        content = self.document.Range(start, end)
+        content.TextRetrievalMode.IncludeFieldCodes = True  # or the offsets after a link would be wrong
+        # A link counts as a part of its word: a paragraph is never cut inside one.
+        text = re.sub(r"\x13[^\x15]*\x15", lambda match: "x" * len(match[0]), content.Text)
         words = [(start + match.start(), start + match.end() - 1) for match in re.finditer(r"[^ ]*[^ \s]", text)]
         lines, line, index = [(start, False)], height(start), 0
         while index < len(words) and len(lines) <= most:
@@ -105,14 +108,20 @@ class _Layout:
     def move(self, start: int, end: int, target: int) -> None:
         """Move whole paragraphs in front of the block at `target`."""
         length = end - start
+        # Word drops the link targets of text it moves, and stretches one that starts where text is put in.
+        block = self.document.Range(target, target).Paragraphs(1).Range
+        targets = [(mark.Name, target + length) for mark in block.Bookmarks]
+        targets += [(mark.Name, mark.Start - start + target) for mark in self.document.Range(start, end).Bookmarks]
         self.document.Range(target, target).InsertParagraphBefore()  # keeps the block's own format out of the text
         self.document.Range(target, target).FormattedText = self.document.Range(start + 1, end + 1).FormattedText
         self.document.Range(target + length, target + length + 1).Delete()
         self.document.Range(start + length, end + length).Delete()
-        for block in self.floats:
-            if target <= block[0] < start:
-                block[0] += length
-                block[1] += length
+        for name, spot in targets:
+            self.document.Bookmarks.Add(name, self.document.Range(spot, spot))
+        for float_ in self.floats:
+            if target <= float_[0] < start:
+                float_[0] += length
+                float_[1] += length
 
     def split(self, offset: int) -> None:
         """End a paragraph after the line before `offset`, still justified, and go on in a new one."""

@@ -9,23 +9,12 @@ from core.paper import (
     MIN_REFERENCES,
     TOTAL_WORDS,
     Paper,
-    Reference,
     title_case,
 )
-from tools.citation import split_name
+from tools.citation import CITATION, cited_numbers, split_name
 
 MIN_BARE_SURNAME = 4
 PRINTED_SECTIONS = ("title", "abstract", *BODY_SECTIONS)
-CITATION_SECTIONS = ("abstract", *BODY_SECTIONS)
-
-_SURNAME = r"(?:(?:van|von|de|del|der|la|le|da|di|De|Van|Von|La|Le)\s+)*[A-Z\u00C0-\u024F][A-Za-z\u00C0-\u024F'\-]*"
-_CITATION_PREFIX = re.compile(r"^(?:e\.g\.,|i\.e\.,|cf\.|see(?:\s+also)?)\s+", re.IGNORECASE)
-_PAGE_LOCATOR = re.compile(r",\s*pp?\.\s*[\d\-\u2013]+$")
-_ET_AL_CITATION = re.compile(rf"^(?P<first>{_SURNAME})\s+et\s+al\.,\s*(?P<years>\d{{4}}(?:,\s*\d{{4}})*)$")
-_TWO_AUTHOR_CITATION = re.compile(
-    rf"^(?P<first>{_SURNAME})\s*&\s*(?P<second>{_SURNAME}),\s*(?P<years>\d{{4}}(?:,\s*\d{{4}})*)$"
-)
-_SINGLE_AUTHOR_CITATION = re.compile(rf"^(?P<first>{_SURNAME}),\s*(?P<years>\d{{4}}(?:,\s*\d{{4}})*)$")
 
 # (given name, surname) of well-known real researchers; a fictional paper must never name them.
 REAL_RESEARCHERS = (
@@ -83,95 +72,16 @@ def _same_person(name: str, given: str, surname: str) -> bool:
     return found_given.replace(".", "")[:1].casefold() == given[0].casefold()
 
 
-def _parse_citations(text: str) -> list[tuple[tuple[str, ...], bool, int, str]]:
-    """Extract parenthetical APA 7 citations as (folded_surnames, is_et_al, year, display)."""
-    citations: list[tuple[tuple[str, ...], bool, int, str]] = []
-    for group in re.findall(r"\(([^()]+)\)", text):
-        for raw_segment in group.split(";"):
-            segment = _PAGE_LOCATOR.sub("", _CITATION_PREFIX.sub("", raw_segment.strip())).strip()
-            if not segment:
-                continue
-            if match := _ET_AL_CITATION.match(segment):
-                first = match.group("first")
-                for year_text in match.group("years").split(","):
-                    year = int(year_text.strip())
-                    citations.append(((first.casefold(),), True, year, f"({first} et al., {year})"))
-            elif match := _TWO_AUTHOR_CITATION.match(segment):
-                first, second = match.group("first"), match.group("second")
-                for year_text in match.group("years").split(","):
-                    year = int(year_text.strip())
-                    citations.append(
-                        ((first.casefold(), second.casefold()), False, year, f"({first} & {second}, {year})")
-                    )
-            elif match := _SINGLE_AUTHOR_CITATION.match(segment):
-                first = match.group("first")
-                for year_text in match.group("years").split(","):
-                    year = int(year_text.strip())
-                    citations.append(((first.casefold(),), False, year, f"({first}, {year})"))
-    return citations
-
-
-def _reference_surnames(reference: Reference) -> tuple[str, ...]:
-    return tuple(split_name(author)[0] for author in reference.authors if author.strip())
-
-
-def _citation_matches_reference(
-    citation_surnames: tuple[str, ...], is_et_al: bool, year: int, reference: Reference
-) -> bool:
-    if reference.year != year:
-        return False
-    surnames = tuple(surname.casefold() for surname in _reference_surnames(reference))
-    if not surnames:
-        return False
-    if is_et_al:
-        return len(surnames) >= 3 and surnames[0] == citation_surnames[0]
-    return surnames == citation_surnames
-
-
-def _has_narrative_citation(text: str, reference: Reference) -> bool:
-    surnames = _reference_surnames(reference)
-    if not surnames:
-        return False
-    year = re.escape(str(reference.year))
-    if len(surnames) == 1:
-        pattern = rf"\b{re.escape(surnames[0])}\s*\({year}\)"
-    elif len(surnames) == 2:
-        pattern = rf"\b{re.escape(surnames[0])}\s+(?:and|&)\s+{re.escape(surnames[1])}\s*\({year}\)"
-    else:
-        pattern = rf"\b{re.escape(surnames[0])}\s+et\s+al\.\s*\({year}\)"
-    return re.search(pattern, text, re.IGNORECASE) is not None
-
-
-def _format_reference_label(reference: Reference) -> str:
-    surnames = _reference_surnames(reference)
-    if not surnames:
-        return f"Unknown ({reference.year})"
-    if len(surnames) == 1:
-        return f"{surnames[0]} ({reference.year})"
-    if len(surnames) == 2:
-        return f"{surnames[0]} & {surnames[1]} ({reference.year})"
-    return f"{surnames[0]} et al. ({reference.year})"
-
-
 def _check_citations(paper: Paper, errors: list[str]) -> None:
-    citation_text = "\n".join(getattr(paper, name) for name in CITATION_SECTIONS)
-    citations = _parse_citations(citation_text)
-
-    seen_missing: set[str] = set()
-    for surnames, is_et_al, year, display in citations:
-        if display in seen_missing:
-            continue
-        if not any(_citation_matches_reference(surnames, is_et_al, year, item) for item in paper.references):
-            seen_missing.add(display)
-            errors.append(f"Citation has no matching reference: {display}")
-
-    for reference in paper.references:
-        matched_parenthetical = any(
-            _citation_matches_reference(surnames, is_et_al, year, reference)
-            for surnames, is_et_al, year, _ in citations
-        )
-        if not matched_parenthetical and not _has_narrative_citation(citation_text, reference):
-            errors.append(f"Reference is not cited in the text: {_format_reference_label(reference)}")
+    text = "\n".join(getattr(paper, name) for name in BODY_SECTIONS)
+    count = len(paper.references)
+    for number in sorted({int(number) for number in re.findall(r"\[(\d{1,2})\]", text)}):
+        if not 0 < number <= count:
+            errors.append(f"Citation has no matching reference: [{number}]")
+    cited = {number for citation in CITATION.findall(text) for number in cited_numbers(citation)}
+    for number, reference in enumerate(paper.references, start=1):
+        if number not in cited:
+            errors.append(f"Reference is not cited in the text: [{number}] {reference.title}")
 
 
 def check_paper(paper: Paper) -> list[str]:

@@ -354,7 +354,12 @@ math { font-family: "Cambria Math", "STIX Two Math", math; }
 .sheet th:first-child, .sheet td:first-child { text-align: left; }
 .sheet thead th { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
 .sheet tbody tr:last-child td { border-bottom: 1px solid var(--ink); }
-.sheet .reference { font-size: 9pt; padding-left: 4mm; text-indent: -4mm; margin-bottom: 2pt; }
+.sheet .reference { font-size: 9pt; padding-left: 6.5mm; text-indent: -6.5mm; margin-bottom: 2pt; }
+.reference .number { display: inline-block; width: 6.5mm; text-indent: 0; }
+.sheet a { color: #000080; text-decoration: none; }
+.sheet a:hover { text-decoration: underline; }
+.sheet :target { animation: found 2s; }
+@keyframes found { from { background: var(--warn-soft); } }
 .revised { background: var(--warn-soft); border-radius: 4px; }
 .skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #f0eee8, #e5e2d9, #f0eee8);
             background-size: 200% 100%; animation: shimmer 1.4s linear infinite; margin: 10px 0; }

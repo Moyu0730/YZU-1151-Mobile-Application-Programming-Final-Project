@@ -8,6 +8,7 @@ from agent_framework import RunContext, step
 
 from core.paper import BODY_SECTIONS, Paper
 from core.progress import report
+from tools.citation import number_citations
 
 Writer = Callable[[str, Paper], Awaitable[str]]
 Metadata = Callable[[Paper], Awaitable[Paper]]
@@ -52,11 +53,13 @@ async def writing_flow(paper: Paper, writer: Writer, fill_metadata: Metadata) ->
     texts = await asyncio.gather(*(write_section(name, draft, writer) for name in PARALLEL_SECTIONS))
     for name, text in zip(PARALLEL_SECTIONS, texts, strict=True):
         setattr(draft, name, text)
+    draft = number_citations(draft)
     await publish_paper("body", draft)
 
     draft.abstract = await write_section("abstract", draft, writer)
     await publish_paper("abstract", draft)
     draft.conclusion = await write_section("conclusion", draft, writer)
+    draft = number_citations(draft)
     await publish_paper("conclusion", draft)
     await report_stage("done")
     return draft

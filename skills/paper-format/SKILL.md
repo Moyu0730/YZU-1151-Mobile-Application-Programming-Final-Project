@@ -1,7 +1,7 @@
 ---
 name: paper-format
 description: >-
-  Teaches the exact two-column journal paper format, with APA 7th edition
+  Teaches the exact two-column journal paper format, with IEEE
   citations, used by the BS Paper Generator: page setup, part order, headings, header and watermark,
   figure and table captions, reference style, and every length and count limit
   from core/paper.py. Use when writing, reviewing, or checking any part of a
@@ -11,7 +11,7 @@ description: >-
 
 # Paper Format
 
-Every paper this project generates is a two-column journal paper with APA 7th edition citations, references and statistics, written in English. The exporter (`tools/exporter.py`, Word and PDF) and the web preview (`index.html`) follow this format exactly. This skill teaches it to the agents that write and review the paper. (The chat with the user is in Traditional Chinese; that is the main agent's job, not the paper's.)
+Every paper this project generates is a two-column journal paper with IEEE citations and references and APA statistics, written in English. The exporter (`tools/exporter.py`, Word and PDF) and the web preview (`index.html`) follow this format exactly. This skill teaches it to the agents that write and review the paper. (The chat with the user is in Traditional Chinese; that is the main agent's job, not the paper's.)
 
 ## Authority rule
 
@@ -42,7 +42,7 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 - Text: two columns: `HEADINGS[name]` (numbered, bold, flush left) for each section in `BODY_SECTIONS` order, each followed by its paragraphs.
 - Figures: one column wide and at most 9 cm high, inside their `Figure.section` (the two diagrams and uploaded materials in the Method, the charts and uploaded data in Results) after the paragraph that first mentions them, or at the top of the next column when they do not fit there, numbered from 1 across the paper; the caption is below the figure, centered on one line and justified on more: `figure_label(n)` and a period in italics, then the caption in title case ("*Figure 1.* Flowchart of the Study Procedure").
 - Tables: one column wide, inside Results, numbered from 1; the caption is below the table in the same form; horizontal rules only (top, under the header, bottom), no vertical lines.
-- References: follow the Conclusion in the same columns: `HEADINGS["references"]`, then the entries with a 0.4 cm hanging indent, sorted by the first author's surname.
+- References: follow the Conclusion in the same columns: `HEADINGS["references"]`, then the numbered entries, their text 0.65 cm from the edge, in the order of first citation.
 - Figure 1 is the flowchart of the method steps ("Flowchart of the Study Procedure"). Figure 2 shows how the sample splits into the groups ("Allocation of the Sample to the Groups"). Both follow the Method. The Results have, without uploads, Figure 3, the means and SDs of Table 1 ("Mean Scores of the Control and Treatment Groups"), Figure 4, a box plot with every score ("Distribution of the Control and Treatment Scores"), and Figure 5 ("Cumulative Proportion of the Control and Treatment Scores"). The user's uploaded figures close the section `FIGURE_READER` gives them, Method or Results, so the later numbers shift. The text refers to every Method and Results figure and says what it means for the study.
 
 ## 4. Content rules
@@ -52,12 +52,13 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 - The title, the abstract, and every section in `BODY_SECTIONS` are non-empty. The title is in title case.
 - Abstract: 150-250 words (`ABSTRACT_WORDS`). Keywords: 3-5 (`KEYWORD_COUNT`), lowercase except proper nouns.
 - At least 1 figure and 1 table, each with a caption (Figures 1 and 2, the flowchart and the sample allocation, follow the Method; Figures 3 to 5, the charts of the fake scores, are in Results; uploaded figures close the section `FIGURE_READER` gives them, Method or Results, so the later numbers shift).
-- At least 3 references (`MIN_REFERENCES`).
+- At least 10 references (`MIN_REFERENCES`).
 - Total: 1500-3000 words (`TOTAL_WORDS`), counting the abstract and the body sections.
 - Statistics: symbols in italics (`p`, `t`, `F`, `M`, `SD`, `n`); no leading zero for values that cannot exceed 1 (`p<.05`, `p=.003`); no spaces around the signs; exact p values to two or three decimals.
 - Equations: a calculation is a line of its own between `$$` signs, printed centered and numbered from 1 across the paper; a symbol in a sentence stands between `$` signs (`$M_T$`). Notation (`core/equation.py`): `_` index, `^` power, `/` fraction, `*` times, `sqrt()` root, no LaTeX and no spaces.
-- In-text citations: (Surname, Year), (Surname & Surname, Year), or (Surname et al., Year) for three or more authors. Every citation has a reference entry, and every reference entry is cited.
-- Reference entry: `Surname, F., & Surname, F. (Year). Title in sentence case. Journal Name in Title Case, Volume(Issue), first–last.` The journal name and volume are italic. The page range uses an en dash.
+- In-text citations: numbers in square brackets before the punctuation, in the order of first citation: [1], [2], [5] or [1]–[3]; none in the abstract. Every citation has a reference entry, and an entry that is never cited is left out.
+- Links: the numbers of citations, figures, tables and equations in the text are dark blue and link to their target, in the Word file, the PDF and the preview.
+- Reference entry: `F. Surname and F. Surname, “Title in sentence case,” Journal Name in Title Case, vol. 1, no. 2, pp. 3–9, 2024.` (the journal name is italic, the page range uses an en dash, more than six authors become the first and *et al.*).
 - Every author and journal is fictional. The fake-author check blocks export when a real researcher's name appears.
 
 ## 5. How to use this skill

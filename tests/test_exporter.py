@@ -18,6 +18,7 @@ from core import equation
 from core.paper import (
     HEADINGS,
     KEYWORDS_LABEL,
+    MIN_REFERENCES,
     WATERMARK,
     Author,
     Figure,
@@ -56,11 +57,11 @@ def paper(tmp_path: Path) -> Paper:
         topic="cats",
         title="Cats and Quantum Naps",
         abstract=f"{words(180)} We found p < .001.",
-        introduction=f"Opening introduction paragraph {words(295)} (Alpha, 2023).",
-        related_work=f"Related studies {words(295)} (Beta & Gamma, 2022).",
+        introduction=f"Opening introduction paragraph {words(295)} [1].",
+        related_work=f"Related studies {words(295)} [2], [3].",
         method=words(420),
         results=f"The effect was significant, t(58) = 4.12, p < .001, M = 52.30, SD = 8.10, n = 30. "
-        f"{words(285)} (Zeta et al., 2021).",
+        f"{words(285)} [4]\u2013[{MIN_REFERENCES}]; see Figure 1, Table 1 and Figure 9.",
         conclusion=words(300),
         keywords=["cats", "naps", "quantum"],
         authors=[
@@ -71,11 +72,11 @@ def paper(tmp_path: Path) -> Paper:
         figures=[Figure("A Cat Napping", str(tmp_path / "figure.png"))],
         tables=[Table("Nap Metrics", ["Group", "n", "M", "SD"], [["Cats", "30", "52.30", "8.10"]])],
         references=[
-            Reference(
-                ["Zed Zeta", "Eli Echo", "Fay Fox"], 2021, "Third", "Journal of Imaginary Results", 3, 1, "21-30"
+            Reference(["Zed Zeta", "Eli Echo"], 2021, "First", "Journal of Imaginary Results", 3, 1, "21-30"),
+            *(
+                Reference(["Bo Beta"], 2010 + number, f"Work {number}", "Journal of Imaginary Results", 2, 1, "1-2")
+                for number in range(2, MIN_REFERENCES + 1)
             ),
-            Reference(["Bo Beta", "Cy Gamma"], 2022, "Second", "Journal of Imaginary Results", 2, 1, "11-20"),
-            Reference(["Abe Alpha"], 2023, "First", "Journal of Imaginary Results", 1, 1, "1-10"),
         ],
     )
 
@@ -231,10 +232,30 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
 
     references_index = texts.index(HEADINGS["references"])
     reference_paragraphs = paragraphs[references_index + 1 :]
-    assert [item.text.split(",")[0] for item in reference_paragraphs] == ["Alpha", "Beta", "Zeta"]
-    assert reference_paragraphs[0].paragraph_format.left_indent == pytest.approx(Cm(0.4), abs=1000)
-    assert reference_paragraphs[0].paragraph_format.first_line_indent == pytest.approx(-Cm(0.4), abs=1000)
+    assert reference_paragraphs[0].text.startswith("[1]\tZ. Zeta and E. Echo, \u201cFirst,\u201d Journal of")
+    assert [item.text.split("\t")[0] for item in reference_paragraphs] == [
+        f"[{number}]" for number in range(1, MIN_REFERENCES + 1)
+    ]
+    assert reference_paragraphs[0].paragraph_format.left_indent == pytest.approx(Cm(0.65), abs=1000)
+    assert reference_paragraphs[0].paragraph_format.first_line_indent == pytest.approx(-Cm(0.65), abs=1000)
     assert any(run.italic and "Journal of Imaginary Results" in run.text for run in reference_paragraphs[0].runs)
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_numbers_link_to_their_target(paper: Paper, tmp_path: Path) -> None:
+    paper.method = f"$$S=a/b$$\nas in Equation (1).\n{paper.method}"
+    body = Document(export_paper(paper, str(tmp_path / "out"))[0]).element.body
+    marks = [mark.get(qn("w:name")) for mark in body.iter(qn("w:bookmarkStart"))]
+    links = [
+        ("".join(node.text for node in link.iter(qn("w:t"))), link.get(qn("w:anchor")))
+        for link in body.iter(qn("w:hyperlink"))
+    ]
+    assert len(set(marks)) == len(marks)
+    assert links == [
+        ("[1]", "ref_1"), ("[2]", "ref_2"), ("[3]", "ref_3"), ("(1)", "eq_1"), ("[4]", "ref_4"),
+        (f"[{MIN_REFERENCES}]", f"ref_{MIN_REFERENCES}"), ("1", "fig_1"), ("1", "tab_1"),
+    ]  # fmt: skip
+    assert {name for _, name in links} <= set(marks), "Figure 9 does not exist, so it is no link"
 
 
 @pytest.mark.usefixtures("fake_pdf")
