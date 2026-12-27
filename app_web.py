@@ -15,9 +15,10 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from core.main_agent import ROOT, load_tools
+from core.main_agent import ROOT
 from core.paper import Figure, Paper
 from core.progress import listener
+from workflows import WORKFLOWS
 
 OUTPUT = ROOT / "output"
 PIPELINE_NAME = "paper_pipeline"
@@ -50,8 +51,8 @@ class Decision(BaseModel):
 runs: dict[str, Run] = {}
 
 
-def find_pipeline() -> FunctionalWorkflow | None:
-    return next((w for w in load_tools("workflows", "WORKFLOWS") if w.name == PIPELINE_NAME), None)
+def find_pipeline() -> FunctionalWorkflow:
+    return next(w for w in WORKFLOWS if isinstance(w, FunctionalWorkflow) and w.name == PIPELINE_NAME)
 
 
 async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
@@ -114,8 +115,6 @@ async def create_paper(
     if any(not run.finished for run in runs.values()):
         raise HTTPException(409, "Another paper is still being generated")
     pipeline = find_pipeline()
-    if pipeline is None:
-        raise HTTPException(503, f"workflows/{PIPELINE_NAME}.py is not merged yet")
 
     paper_id = uuid.uuid4().hex
     paper = Paper(topic=topic)
