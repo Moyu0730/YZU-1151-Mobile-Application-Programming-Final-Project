@@ -111,7 +111,7 @@ def test_figures_follow_the_paragraph_that_mentions_them() -> None:
 def test_web_preview_prints_the_same_strings() -> None:
     script = INDEX_JS.read_text(encoding="utf-8")
     shared = [WATERMARK, *HEADINGS.values(), paper_format.KEYWORDS_LABEL, paper_format.LIST_SEPARATOR]
-    shared += [paper_format.FIGURE_LABEL, paper_format.TABLE_LABEL]
+    shared += [paper_format.FIGURE_LABEL, paper_format.TABLE_LABEL, paper_format.CAPITALS]
     for text in shared:
         assert json.dumps(text) in script, f"assets/js/index.js is missing {json.dumps(text)} from core/paper.py"
     assert f"const BODY_SECTIONS = {json.dumps(list(BODY_SECTIONS))};" in script

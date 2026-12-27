@@ -120,6 +120,7 @@ def table_label(number: int) -> str:
     return f"{TABLE_LABEL} {number}"
 
 
+CAPITALS = "Write it all in capital letters"  # the suggestion the pipeline carries out itself, see write_section
 CITED = r"\[[1-9]\d?(?:(?:, |\u2013)[1-9]\d?)*\]"  # as number_citations prints them; [0, 10] is an interval
 LISTED = r"\b{label}s? (\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\d+)*)"  # "Figures 1, 2 and 4"
 
@@ -127,8 +128,8 @@ LISTED = r"\b{label}s? (\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\d+)*)"  # "Figur
 def mentioned(text: str, label: str) -> set[int]:
     """The numbers a text refers to: "Figure 2", "Figures 3 and 4", "Figures 3-5"."""
     numbers: set[int] = set()
-    for match in re.finditer(LISTED.format(label=label), text):
-        for first, last in re.findall(r"(\d+)(?:(?: to | ?[-\u2013] ?)(\d+))?", match[1]):
+    for match in re.finditer(LISTED.format(label=label), text, re.IGNORECASE):
+        for first, last in re.findall(r"(\d+)(?:(?: to | ?[-\u2013] ?)(\d+))?", match[1], re.IGNORECASE):
             numbers.update(range(int(first), int(last or first) + 1))
     return numbers
 
@@ -140,9 +141,9 @@ def links(text: str) -> list[tuple[int, int, str]]:
         for match in re.finditer(CITED, text)
         for number in re.finditer(r"\[?(\d+)\]?", match[0])
     ]
-    found += [(*match.span(), f"eq_{match[1]}") for match in re.finditer(r"\bEquation \((\d+)\)", text)]
+    found += [(*match.span(), f"eq_{match[1]}") for match in re.finditer(r"\bEquation \((\d+)\)", text, re.IGNORECASE)]
     for label, name in ((FIGURE_LABEL, "fig"), (TABLE_LABEL, "tab")):
-        for match in re.finditer(LISTED.format(label=label), text):
+        for match in re.finditer(LISTED.format(label=label), text, re.IGNORECASE):
             found += [
                 (match.start() + number.start(), match.start() + number.end(), f"{name}_{number[1]}")
                 for number in re.finditer(r"(?:^\D*)?(\d+)", match[0])

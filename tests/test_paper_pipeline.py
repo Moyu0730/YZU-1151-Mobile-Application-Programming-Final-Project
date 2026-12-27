@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from app_web import Run, drive, find_pipeline
-from core.paper import BODY_SECTIONS, SECTIONS, Figure, Paper
+from core.paper import BODY_SECTIONS, CAPITALS, SECTIONS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
 READ = Figure("A Cloud in a Pot", "output/cloud.png", "method", "A cloud in a pot, the subject of the study.")
@@ -212,3 +212,21 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert exported[0].reviews == {name: f"{name} on {exported[0].method}" for name in names}
 
     asyncio.run(run())
+
+
+def test_capital_letters_need_no_writer(monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts: list[str] = []
+
+    class Writer:
+        async def run(self, prompt: str) -> SimpleNamespace:
+            prompts.append(prompt)
+            return SimpleNamespace(text="Shorter, p < .05")
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {"results": Writer()})
+    paper = Paper(topic="Clouds", results="Clouds grow, p<.001")
+    assert asyncio.run(module.write_section("results", paper, CAPITALS)) == "CLOUDS GROW, p<.001"
+    assert not prompts
+    text = asyncio.run(module.write_section("results", paper, f"Cut the repetition\n{CAPITALS}"))
+    assert text == "SHORTER, p<.05"
+    assert prompts[0].endswith("advisor feedback: Cut the repetition")

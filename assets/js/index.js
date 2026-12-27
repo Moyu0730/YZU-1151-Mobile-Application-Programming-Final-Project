@@ -8,14 +8,15 @@ const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
 const REVIEWERS = { strict: "Strict reviewer", savage: "Savage reviewer", off_topic: "Off-topic reviewer" };
 // One-click feedback. None of it asks for new numbers or sources: the checker and the fake data fix those.
+const CAPITALS = "Write it all in capital letters";  // done without a writer, see write_section in paper_pipeline.py
 const SUGGESTIONS = {
   outline: ["Make it even more absurd", "Sharpen the research question", "Add a surprising hypothesis", "Give every section clearer points"],
-  introduction: ["Open with a stronger hook", "State the research question earlier", "Explain why the topic matters", "Cut the repetition"],
-  related_work: ["Compare the studies with each other", "Make the research gap clearer", "Group the studies by theme", "Cut the repetition"],
-  method: ["Explain how the score is calculated", "Describe the sample in more detail", "Explain how bias was controlled", "Make the steps easier to follow"],
-  results: ["Lead with the main finding", "Explain the effect size in plain words", "Say what each figure shows", "Do not repeat the table in prose"],
-  abstract: ["Make the main finding stand out", "Use shorter sentences", "End with a clearer takeaway", "Remove unneeded background"],
-  conclusion: ["Discuss the limitations honestly", "Suggest bolder future studies", "End on a memorable line", "Do not repeat the results"],
+  introduction: ["Open with a stronger hook", "State the research question earlier", "Explain why the topic matters", "Cut the repetition", CAPITALS],
+  related_work: ["Compare the studies with each other", "Make the research gap clearer", "Group the studies by theme", "Cut the repetition", CAPITALS],
+  method: ["Explain how the score is calculated", "Describe the sample in more detail", "Explain how bias was controlled", "Make the steps easier to follow", CAPITALS],
+  results: ["Lead with the main finding", "Explain the effect size in plain words", "Say what each figure shows", "Do not repeat the table in prose", CAPITALS],
+  abstract: ["Make the main finding stand out", "Use shorter sentences", "End with a clearer takeaway", "Remove unneeded background", CAPITALS],
+  conclusion: ["Discuss the limitations honestly", "Suggest bolder future studies", "End on a memorable line", "Do not repeat the results", CAPITALS],
 };
 const REDO_SECTIONS = ["introduction", "related_work", "method", "results", "abstract", "conclusion"];
 
@@ -176,7 +177,7 @@ function renderUploads() {
 
 // ---------- Paper preview ----------
 // APA statistical symbols are italic; the pattern is explained in tools/exporter.py.
-const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)|\b[tF](?=[ -](?:tests?|statistics?)\b)|\bn(?= per group\b)/g;
+const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=[sS]?\b)|(?<=\b(?:Cohen|COHEN)['\u2019][sS] )d\b|\bp(?=[ -](?:values?|VALUES?)\b)|\b[tF](?=[ -](?:tests?|statistics?|TESTS?|STATISTICS?)\b)|\bn(?= (?:per group|PER GROUP)\b)/g;
 const STAT_VALUE = /((?:\([\d.,\s]+\))?)\s?([=<>\u2264\u2265])\s?([-\u2212]?[\d.,]*\d%?)/y;
 const STAT_HEADER = /^(p|t|F|r|d|n|N|M|SD)$/;
 
@@ -333,8 +334,8 @@ function paragraphs(parent, text, revised) {
 // Where each figure or table goes, as in core/paper.py mentioned() and place_after().
 function mentioned(text, label) {
   const numbers = new Set();
-  for (const [, list] of text.matchAll(new RegExp(`\\b${label}s? (\\d+(?:(?:,? and |, | to | ?[-\\u2013] ?)\\d+)*)`, "g"))) {
-    for (const [, first, last] of list.matchAll(/(\d+)(?:(?: to | ?[-\u2013] ?)(\d+))?/g)) {
+  for (const [, list] of text.matchAll(new RegExp(`\\b${label}s? (\\d+(?:(?:,? and |, | to | ?[-\\u2013] ?)\\d+)*)`, "gi"))) {
+    for (const [, first, last] of list.matchAll(/(\d+)(?:(?: to | ?[-\u2013] ?)(\d+))?/gi)) {
       for (let n = Number(first); n <= Number(last ?? first); n++) numbers.add(n);
     }
   }
@@ -383,7 +384,7 @@ function referenceNode(r, number) {
 // Citations, "Figure 2", "Table 1" and "Equation (1)" link to their target, as links() in core/paper.py.
 const LISTED = "(\\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\\d+)*)";
 const CITED = "\\[([1-9]\\d?(?:(?:, |\u2013)[1-9]\\d?)*)\\]";  // [0, 10] is an interval
-const LINKED = new RegExp(`${CITED}|\\bEquation \\((\\d+)\\)|\\b${FIGURE_LABEL}s? ${LISTED}|\\b${TABLE_LABEL}s? ${LISTED}`, "g");
+const LINKED = new RegExp(`${CITED}|\\bEquation \\((\\d+)\\)|\\b${FIGURE_LABEL}s? ${LISTED}|\\b${TABLE_LABEL}s? ${LISTED}`, "gi");
 
 function addLinks(root) {
   root.querySelectorAll(".equation").forEach((node, i) => { node.id = `eq-${i + 1}`; });

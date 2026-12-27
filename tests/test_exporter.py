@@ -28,10 +28,11 @@ from core.paper import (
     figure_label,
     keywords_line,
     links,
+    mentioned,
     table_label,
 )
 from tools import exporter, word_layout
-from tools.exporter import build_document, export_paper
+from tools.exporter import build_document, capitals, export_paper
 
 
 def make_png(path: Path) -> None:
@@ -241,6 +242,17 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
     assert reference_paragraphs[0].paragraph_format.left_indent == pytest.approx(Cm(0.65), abs=1000)
     assert reference_paragraphs[0].paragraph_format.first_line_indent == pytest.approx(-Cm(0.65), abs=1000)
     assert any(run.italic and "Journal of Imaginary Results" in run.text for run in reference_paragraphs[0].runs)
+
+
+def test_capitals_keep_the_symbols() -> None:
+    text = "As Figures 1 and 2 show, Cohen's d=1.2, t(58)=4.12, p<.001 for $M_t$ per t test [1].\n$$S=a/b$$"
+    printed_text = capitals(text)
+    assert printed_text == (
+        "AS FIGURES 1 AND 2 SHOW, COHEN'S d=1.2, t(58)=4.12, p<.001 FOR $M_t$ PER t TEST [1].\n$$S=a/b$$"
+    )
+    assert [name for _, _, name in links(printed_text)] == [name for _, _, name in links(text)]
+    assert mentioned(printed_text, "Figure") == {1, 2}
+    assert capitals(printed_text) == printed_text
 
 
 def test_a_link_takes_its_word_along() -> None:

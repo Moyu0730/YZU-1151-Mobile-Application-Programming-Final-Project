@@ -11,13 +11,13 @@ from typing import Any, cast
 from agent_framework import Content, Message, RunContext, step, workflow
 
 from core import equation
-from core.paper import Figure, Paper, Table, figure_label, table_label, title_case
+from core.paper import CAPITALS, Figure, Paper, Table, figure_label, table_label, title_case
 from core.progress import report
 from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
 from tools.checker import check_paper
 from tools.citation import CITATION, format_reference
-from tools.exporter import export_paper
+from tools.exporter import capitals, export_paper
 from tools.fake_data import generate_fake_data
 from tools.image_input import load_image
 from workflows.outline_flow import outline_flow
@@ -56,6 +56,11 @@ def parse_reply(response: Any) -> Any:
 
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     """Use the same writer for the initial draft and advisor revisions."""
+    lines = [line.strip() for line in feedback.splitlines()]
+    in_capitals = CAPITALS in lines
+    feedback = "\n".join(line for line in lines if line != CAPITALS).strip()
+    if in_capitals and not feedback:  # nothing for a writer to do
+        return capitals(getattr(paper, section))
     agent = WRITERS[section]
     prompt = f"Write only the {section} in English."
     if section in SECTION_WORDS:
@@ -124,6 +129,8 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     text = re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(str(response.text)))
     if section == "abstract":  # printed as one paragraph
         text = " ".join(re.sub(rf"\s*{CITATION.pattern}", "", text).split())
+    if in_capitals:
+        return capitals(text)
     return title_case(text) if section == "title" else text
 
 

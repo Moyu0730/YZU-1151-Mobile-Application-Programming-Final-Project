@@ -73,12 +73,22 @@ DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 # "p value" and "t test" are symbols without a sign too. The same pattern is in assets/js/index.js.
 STAT_SYMBOL = re.compile(
     r"\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])"
-    r"|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)"
-    r"|\b[tF](?=[ -](?:tests?|statistics?)\b)|\bn(?= per group\b)"
+    r"|\b(?:SD|SE)(?=[sS]?\b)|(?<=\b(?:Cohen|COHEN)['\u2019][sS] )d\b|\bp(?=[ -](?:values?|VALUES?)\b)"
+    r"|\b[tF](?=[ -](?:tests?|statistics?|TESTS?|STATISTICS?)\b)|\bn(?= (?:per group|PER GROUP)\b)"
 )
 STAT_VALUE = re.compile(r"((?:\([\d.,\s]+\))?)\s?([=<>\u2264\u2265])\s?([-\u2212]?[\d.,]*\d%?)")
+_NO_CAPITALS = re.compile(rf"\$\$[^$]+\$\$|{equation.INLINE.pattern}|{STAT_SYMBOL.pattern}")
 MATH_FONT = "Cambria Math"  # the font of Word's own equations
 STAT_HEADER = re.compile(r"^(p|t|F|r|d|n|N|M|SD)$")
+
+
+def capitals(text: str) -> str:
+    """The text in capital letters; equations and symbols keep their case, because p and P are two things."""
+    last, parts = 0, []
+    for match in _NO_CAPITALS.finditer(text):
+        parts += [text[last : match.start()].upper(), match[0]]
+        last = match.end()
+    return "".join(parts) + text[last:].upper()
 
 
 def _add_run(
