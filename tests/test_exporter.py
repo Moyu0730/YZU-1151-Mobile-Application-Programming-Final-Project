@@ -14,6 +14,7 @@ from docx.oxml.xmlchemy import BaseOxmlElement
 from docx.shared import Cm, Pt
 from PIL import Image
 
+from core import equation
 from core.paper import (
     HEADINGS,
     KEYWORDS_LABEL,
@@ -323,6 +324,8 @@ def test_prints_equations(paper: Paper, tmp_path: Path) -> None:
         "t=ab#(2)",
     ]
     assert [len(list(maths[0].iter(qn(f"m:{tag}")))) for tag in ("f", "rad", "sSubSup")] == [1, 1, 1]
+    fonts = [font.get(qn("w:ascii")) for font in maths[0].findall(f".//{qn('m:ctrlPr')}//{qn('w:rFonts')}")]
+    assert fonts == ["Cambria Math"] * 3, "brackets, roots and lines grow with their content only in the math font"
     text = next(item for item in document.paragraphs if item.text.startswith("where"))
     assert text.text == "where  is a square, ,  of ."
     symbols = text._p.findall(qn("m:oMath"))
@@ -331,6 +334,13 @@ def test_prints_equations(paper: Paper, tmp_path: Path) -> None:
     assert not symbols[3].findall(qn("m:f")), "a fraction in a sentence stays on its line"
     assert text.paragraph_format.first_line_indent == 0
     assert "a+" in [item.text for item in document.paragraphs]  # one that cannot be read stays as text
+
+
+@pytest.mark.parametrize(("text", "lines"), [("(a+b)", 1), ("(a+b/c)", 2), ("((a/b+c/d)/e)", 3), ("(sqrt(a/b))", 2)])
+def test_brackets_grow_with_the_fraction_in_them(text: str, lines: int) -> None:
+    brackets = exporter._math_nodes(equation.parse(text))[0]
+    spacing = [item.get(qn("m:val")) for item in brackets.iter(qn("m:rSp"))]
+    assert spacing == ([str(lines * 13 * 20)] if lines > 1 else [])
 
 
 def test_statistical_symbols_without_a_sign_are_italic() -> None:

@@ -62,6 +62,7 @@ MAX_FIGURE_HEIGHT = Cm(9)  # a figure that does not fit moves to the next column
 NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
 EQUATION_GAP = Pt(4)
+STRUT_LINE = Pt(13)  # a line of a fraction in brackets
 CAPTION_GAP = Pt(5)  # between a figure or table and the caption below it
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 
@@ -112,17 +113,40 @@ def _math(tag: str, *children: Any, **values: str) -> Any:
     return element
 
 
-def _math_run(text: str, *, font: str = MATH_FONT, size: Pt = FONT_SIZE) -> Any:
-    """Text of a Word equation; Word itself slants the letters and sets the space around the signs."""
+def _math_style(font: str = MATH_FONT, size: Pt = FONT_SIZE) -> Any:
     fonts, half_points = OxmlElement("w:rFonts"), OxmlElement("w:sz")
     for name in ("w:ascii", "w:hAnsi", "w:cs"):
         fonts.set(qn(name), font)
     half_points.set(qn("w:val"), str(int(size.pt * 2)))
     style = OxmlElement("w:rPr")
     style.extend([fonts, *([OxmlElement("w:i")] if font == MATH_FONT else []), half_points])
+    return style
+
+
+def _math_properties(tag: str, *children: Any) -> Any:
+    """Properties of a part Word draws: only the math font has brackets and roots as tall as what they enclose."""
+    return _math(tag, *children, _math("ctrlPr", _math_style()))
+
+
+def _math_run(text: str, *, font: str = MATH_FONT, size: Pt = FONT_SIZE) -> Any:
+    """Text of a Word equation; Word itself slants the letters and sets the space around the signs."""
     content = _math("t")
     content.text = text
-    return _math("r", *([] if font == MATH_FONT else [_math("rPr", _math("nor"))]), style, content)
+    return _math("r", *([] if font == MATH_FONT else [_math("rPr", _math("nor"))]), _math_style(font, size), content)
+
+
+def _math_lines(node: equation.Node) -> int:
+    """How many lines an equation is high: a fraction adds those of its top and bottom."""
+    lines = [_math_lines(part) for part in node[1:] if isinstance(part, list)] or [1]
+    return sum(lines) if node[0] == "frac" else max(lines)
+
+
+def _math_strut(lines: int) -> Any:
+    """Two empty rows set apart: Word draws brackets a little lower than a fraction, this lifts them to its height."""
+    # A phantom would do, but Word prints it when formatting marks are shown.
+    spacing = _math("rSpRule", val="3"), _math("rSp", val=str(int(lines * STRUT_LINE.twips)))  # 3: exactly
+    rows = [_math("e", _math_run("\u200b")) for _ in range(2)]
+    return _math("eqArr", _math_properties("eqArrPr", *spacing), *rows)
 
 
 def _math_nodes(node: equation.Node) -> list[Any]:
@@ -132,16 +156,19 @@ def _math_nodes(node: equation.Node) -> list[Any]:
     if kind == "row":
         return [element for part in parts for element in _math_nodes(part)]
     if kind == "frac":
-        return [_math("f", _math("num", *_math_nodes(parts[0])), _math("den", *_math_nodes(parts[1])))]
+        top, bottom = (_math(tag, *_math_nodes(part)) for tag, part in zip(("num", "den"), parts, strict=True))
+        return [_math("f", _math_properties("fPr"), top, bottom)]
     if kind == "paren":
-        return [_math("d", _math("e", *_math_nodes(parts[0])))]
+        lines = _math_lines(parts[0])
+        strut = [_math_strut(lines)] if lines > 1 else []
+        return [_math("d", _math_properties("dPr"), _math("e", *strut, *_math_nodes(parts[0])))]
     if kind == "sqrt":
-        hidden = _math("radPr", _math("degHide", val="1"))
+        hidden = _math_properties("radPr", _math("degHide", val="1"))
         return [_math("rad", hidden, _math("deg"), _math("e", *_math_nodes(parts[0])))]
     base, below, above = parts
     scripts = [_math(tag, *_math_nodes(part)) for tag, part in (("sub", below), ("sup", above)) if part]
     tag = "sSubSup" if len(scripts) == 2 else "sSub" if below else "sSup"
-    return [_math(tag, _math("e", *_math_nodes(base)), *scripts)]
+    return [_math(tag, _math_properties(f"{tag}Pr"), _math("e", *_math_nodes(base)), *scripts)]
 
 
 def _on_one_line(node: equation.Node) -> equation.Node:
