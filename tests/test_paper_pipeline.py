@@ -187,7 +187,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             *([] if errors else ["export"]),
         ]
         assert [data for event, data in events if event == "checks"] == [
-            {"checks": [{"label": errors[0] if errors else "Paper format", "ok": not errors}]}
+            {"checks": [{"label": errors[0] if errors else "Paper Formatted", "ok": not errors}]}
         ]
         assert calls.count("metadata") == 1
         assert calls.count("figures") == 1  # a resume after an advisor pause does not look again

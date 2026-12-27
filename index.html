@@ -140,8 +140,11 @@
 
 <main class="layout">
   <div class="col">
-    <section class="panel" aria-labelledby="compose-title">
-      <h2 id="compose-title">Topic</h2>
+    <section class="panel" id="topic-panel" aria-labelledby="compose-title">
+      <div class="panel-head">
+        <h2 id="compose-title"><button class="fold" type="button" aria-expanded="true"><span class="chevron" aria-hidden="true"></span>Topic</button></h2>
+        <span id="topic-summary" class="topic-summary"></span>
+      </div>
       <form id="compose">
         <label for="topic" class="visually-hidden">Paper topic</label>
         <div class="topic-box">
@@ -165,8 +168,8 @@
     </section>
 
     <section class="panel" aria-labelledby="pipeline-title">
-      <div class="progress-head">
-        <h2 id="pipeline-title">Progress</h2>
+      <div class="panel-head progress-head">
+        <h2 id="pipeline-title"><button class="fold" type="button" aria-expanded="true"><span class="chevron" aria-hidden="true"></span>Progress</button></h2>
         <span id="overall-text">0 / 13</span>
       </div>
       <div id="overall" class="overall" role="progressbar" aria-labelledby="pipeline-title" aria-valuemin="0" aria-valuemax="13" aria-valuenow="0"><span></span></div>
@@ -212,9 +215,9 @@
     </section>
   </div>
 
-  <section class="panel preview" aria-labelledby="preview-title">
-    <div class="preview-bar">
-      <h2 id="preview-title">Preview</h2>
+  <section class="panel preview-panel" aria-labelledby="preview-title">
+    <div class="panel-head preview-bar">
+      <h2 id="preview-title"><button class="fold" type="button" aria-expanded="true"><span class="chevron" aria-hidden="true"></span>Preview</button></h2>
       <ul class="checks" id="checks" aria-label="Export checks"></ul>
       <button id="download-word" class="button button-ghost" type="button" aria-label="Download Word" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Word</button>
       <button id="download-pdf" class="button button-ghost" type="button" aria-label="Download PDF" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>PDF</button>

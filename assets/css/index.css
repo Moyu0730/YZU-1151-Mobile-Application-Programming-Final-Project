@@ -168,9 +168,19 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* Layout */
 .layout { display: grid; grid-template-columns: minmax(320px, 380px) 1fr; gap: var(--gap); padding: var(--gap) 28px 40px;
           max-width: 1400px; margin: 0 auto; align-items: start; }
-.col { display: grid; gap: var(--gap); }
+.col { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--pad); box-shadow: var(--shadow); }
 .panel h2 { font-size: 15px; margin: 0 0 12px; }
+.panel-head { display: flex; align-items: baseline; gap: 10px; }
+.fold { display: flex; align-items: center; gap: 6px; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.fold:hover { background: var(--chip); }
+.fold[aria-expanded="true"] .chevron { transform: translateY(-2px) rotate(45deg); }
+/* A folded panel keeps its heading row, and Progress its bar. */
+.folded > :not(.panel-head, .overall) { display: none; }
+.folded > .panel-head, .folded > .panel-head h2, .folded > .overall { margin-bottom: 0; }
+.folded > .progress-head { margin-bottom: 10px; }
+.topic-summary { display: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.folded .topic-summary { display: block; }
 
 /* Compose */
 label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px; }
@@ -254,7 +264,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 .log-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .log-box summary { list-style: none; display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer; }
 .log-box summary::-webkit-details-marker { display: none; }
-.log-box .chevron { display: inline-block; width: 6px; height: 6px; margin: 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+.chevron { display: inline-block; width: 6px; height: 6px; margin: 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
                            transform: rotate(-45deg); transition: transform .15s; }
 .log-box[open] .chevron { transform: translateY(-2px) rotate(45deg); }
 .log-box summary:hover { color: var(--ink); }
@@ -275,9 +285,10 @@ textarea:focus, select:focus { border-color: var(--run); }
 .check[data-state="fail"] { background: var(--bad-soft); color: var(--bad); }
 
 /* Page viewer, like the PDF viewer of a browser: the pages scroll inside a panel that stays in view. */
-.preview { min-width: 0; display: flex; flex-direction: column; height: calc(100vh / var(--scale) - 62px - 2 * var(--gap)); min-height: 440px;
+.preview-panel { min-width: 0; display: flex; flex-direction: column; height: calc(100vh / var(--scale) - 62px - 2 * var(--gap)); min-height: 440px;
            position: sticky; top: calc(62px + var(--gap)); }
-:root[data-layout="stacked"] .preview { position: static; }
+:root[data-layout="stacked"] .preview-panel { position: static; }
+.preview-panel.folded { height: auto; min-height: 0; }
 .viewer-bar { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px 8px; font-size: 13px;
               border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
 .viewer-bar button { min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; white-space: nowrap; }
@@ -400,7 +411,8 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .palettes { grid-template-columns: repeat(4, 1fr); }
   .layout { grid-template-columns: 1fr; padding: 16px; }
   .topbar { padding: 10px 16px; }
-  .preview { position: static; height: 85vh; padding: 12px; }
+  .preview-panel { position: static; height: 85vh; padding: 12px; }
+  .preview-panel.folded { height: auto; }
   dialog[open] { display: flex; }
   dialog form { display: flex; flex-direction: column; min-width: 0; width: 100%; }
   .dialog-body, .dialog-body:has(.review-columns) { overflow: auto; max-height: none; min-height: 0; }

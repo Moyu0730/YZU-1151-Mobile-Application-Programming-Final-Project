@@ -184,7 +184,7 @@ async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str
     await report(ctx, "stage", {"stage": "export", "state": "running"})
     await report(ctx, "agent", {"agent": "checker", "state": "running"})
     errors = await asyncio.to_thread(check_paper, paper)
-    checks = [{"label": error, "ok": False} for error in errors] or [{"label": "Paper format", "ok": True}]
+    checks = [{"label": error, "ok": False} for error in errors] or [{"label": "Paper Formatted", "ok": True}]
     await report(ctx, "checks", {"checks": checks})
     await report(ctx, "agent", {"agent": "checker", "state": "done"})
     if errors:

@@ -277,6 +277,7 @@ function authorLine(authors, affiliations) {
 function renderPaper() {
   const p = paper;
   const revised = (name) => (p.retries?.[name] ?? 0) > 0;
+  if (!$("#viewer").offsetWidth) return;  // folded, so nothing can be measured; unfolding lays the paper out
   const scrolled = $("#viewer").scrollTop;
   $("#paper").replaceChildren();
   $("#empty").hidden = true;
@@ -342,6 +343,7 @@ const sheets = () => [...document.querySelectorAll("#pages .sheet")].filter((she
 
 function applyZoom() {
   const viewer = $("#viewer");
+  if (!viewer.offsetWidth) return;  // the Preview is folded
   const pages = $("#pages");
   const { offsetWidth: width, offsetHeight: height } = sheets()[0];
   const wide = (viewer.clientWidth - 2 * PAGE_GAP) / width;
@@ -405,6 +407,18 @@ $("#page-number").addEventListener("blur", (event) => {
   showPageNumber();
 });
 new ResizeObserver(applyZoom).observe($("#viewer"));
+
+// ---------- Foldable panels ----------
+function setFolded(panel, folded) {
+  panel.classList.toggle("folded", folded);
+  $(".fold", panel).setAttribute("aria-expanded", !folded);
+  if (!folded && paper && panel.contains($("#viewer"))) renderPaper();  // it may have changed while folded
+}
+
+document.querySelectorAll(".fold").forEach((button) => button.addEventListener("click", () => {
+  const panel = button.closest(".panel");
+  setFolded(panel, !panel.classList.contains("folded"));
+}));
 
 // ---------- Advisor (human-in-the-loop) ----------
 function ask(title, note, body, buttons) {
@@ -628,6 +642,8 @@ $("#compose").addEventListener("submit", async (event) => {
   const button = $("#generate");
   button.disabled = true;
   button.textContent = "Generating…";
+  $("#topic-summary").textContent = topic;
+  setFolded($("#topic-panel"), true);  // make room for the progress
   reset();
   try {
     const form = new FormData();
@@ -649,6 +665,7 @@ $("#compose").addEventListener("submit", async (event) => {
   } finally {
     button.disabled = false;
     button.textContent = "Generate another";
+    setFolded($("#topic-panel"), false);
   }
 });
 
