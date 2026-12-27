@@ -150,7 +150,9 @@ def test_puts_the_text_in_two_columns_under_a_full_width_abstract(paper: Paper, 
     assert paragraphs[keywords].runs[0].bold is True
     assert paragraphs[keywords]._p.xpath("./w:pPr/w:pBdr/w:bottom")
     assert paragraphs[keywords + 1]._p.xpath("./w:pPr/w:sectPr"), "the columns start right after the keywords"
-    assert texts[keywords + 2].startswith("Opening introduction paragraph")
+    assert texts[keywords + 2] == HEADINGS["introduction"]
+    assert paragraphs[keywords + 2].paragraph_format.space_before == 0, "both columns start on the same line"
+    assert texts[keywords + 3].startswith("Opening introduction paragraph")
 
 
 @pytest.mark.usefixtures("fake_pdf")
@@ -195,7 +197,7 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
     assert not paragraphs[figure_caption].runs[1].bold
     assert "drawing" in paragraphs[figure_caption - 1]._element.xml, "the caption is below the figure"
     assert len(document.inline_shapes) == 1
-    assert document.inline_shapes[0].width == pytest.approx(Cm(8.1), abs=Cm(0.05)), "one column wide"
+    assert document.inline_shapes[0].width == pytest.approx(Cm(8.2), abs=Cm(0.05)), "one column wide"
 
     table_caption = paragraphs[texts.index(f"{table_label(1)}. Nap Metrics")]
     assert table_caption._p.getnext() is document.tables[0]._tbl, "the caption is above the table"

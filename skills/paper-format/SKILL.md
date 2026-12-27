@@ -22,13 +22,13 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 - `SECTIONS` has 8 keys: `title`, `outline`, `introduction`, `related_work`, `method`, `results`, `abstract`, `conclusion`.
 - The `outline` is an internal plan for the other agents. It is not printed in the paper.
 - `BODY_SECTIONS`, printed in this order: `introduction`, `related_work`, `method`, `results`, `conclusion`.
-- Headings come from `HEADINGS`: `abstract` is "Abstract", `related_work` is "Related Work", `method` is "Method", `results` is "Results", `conclusion` is "Conclusion", `references` is "References".
-- The introduction has no heading of its own. It opens the two columns right under the abstract (see section 3).
+- Headings come from `HEADINGS`: `abstract` is "Abstract", `introduction` is "1. Introduction", `related_work` is "2. Related Work", `method` is "3. Method", `results` is "4. Results", `conclusion` is "5. Conclusion", `references` is "References".
+- The body headings carry their number, from 1 for the introduction to 5 for the conclusion. The abstract and the references are not numbered.
 
 ## 2. Page setup
 
 - Paper: A4 portrait, margins 2 cm on every side.
-- Columns: the title, authors, abstract and keywords span the full width of page 1, closed by a horizontal rule; everything after it flows in two equal columns (8.1 cm each, 0.8 cm apart) with no page breaks.
+- Columns: the title, authors, abstract and keywords span the full width of page 1, closed by a horizontal rule; everything after it flows in two equal columns (8.2 cm each, 0.6 cm apart) with no page breaks.
 - Font: Times New Roman, black: title 20 pt, headings 12 pt, authors 11 pt, text 10 pt; affiliations, captions, tables, references and header 9 pt.
 - Spacing: single spaced; 8 pt above headings and around figures and tables, none between paragraphs.
 - Paragraphs: justified with automatic hyphenation; first line indented 0.4 cm, except the first paragraph after a heading.
@@ -39,7 +39,7 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 
 - Title and authors: full width, flush left: the title bold in title case; the authors bold (`A`, `A and B`, `A, B, and C`); then each affiliation on its own line. With more than one affiliation, every author and affiliation carries a superscript number.
 - Abstract: full width: `HEADINGS["abstract"]`, one paragraph, then `keywords_line(keywords)` with the label in bold.
-- Text: two columns: the introduction without a heading, then `HEADINGS[name]` (bold, flush left) for each other section in `BODY_SECTIONS` order, each followed by its paragraphs.
+- Text: two columns: `HEADINGS[name]` (numbered, bold, flush left) for each section in `BODY_SECTIONS` order, each followed by its paragraphs.
 - Figures: one column wide, after their `Figure.section` (the flowchart after the Method, the others inside Results), numbered from 1 across the paper; the caption is below the figure: `figure_label(n)` and a period in bold, then the caption in title case ("**Figure 1.** Flowchart of the Study Procedure").
 - Tables: one column wide, inside Results, numbered from 1; the caption is above the table in the same form; horizontal rules only (top, under the header, bottom), no vertical lines.
 - References: follow the Conclusion in the same columns: `HEADINGS["references"]`, then the entries with a 0.4 cm hanging indent, sorted by the first author's surname.

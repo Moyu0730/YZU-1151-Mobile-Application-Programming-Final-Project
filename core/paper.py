@@ -12,13 +12,14 @@ SECTIONS = ("title", "outline", "introduction", "related_work", "method", "resul
 # Paper Format is a two-column journal layout with APA 7th edition citations (README).
 # The exporter and the web preview print exactly these strings.
 BODY_SECTIONS = ("introduction", "related_work", "method", "results", "conclusion")
-# The introduction has no heading of its own: it opens the two columns under the abstract.
+# The body sections are numbered in BODY_SECTIONS order.
 HEADINGS = {
     "abstract": "Abstract",
-    "related_work": "Related Work",
-    "method": "Method",
-    "results": "Results",
-    "conclusion": "Conclusion",
+    "introduction": "1. Introduction",
+    "related_work": "2. Related Work",
+    "method": "3. Method",
+    "results": "4. Results",
+    "conclusion": "5. Conclusion",
     "references": "References",
 }
 KEYWORDS_LABEL = "Keywords:"

@@ -43,7 +43,7 @@ SMALL_SIZE = Pt(9)  # header, affiliations, captions, tables and references
 TEXT_COLOR = RGBColor(0, 0, 0)
 INDENT_NONE = Cm(0)
 INDENT = Cm(0.4)
-COLUMN_GAP = Cm(0.8)
+COLUMN_GAP = Cm(0.6)
 NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
@@ -126,14 +126,14 @@ def _add_paragraph(
     return paragraph
 
 
-def _add_heading(document: Any, text: str) -> None:
+def _add_heading(document: Any, text: str, *, space_before: Pt = BLOCK_GAP) -> None:
     _add_paragraph(
         document,
         text,
         style="Heading 1",
         size=HEADING_SIZE,
         bold=True,
-        space_before=BLOCK_GAP,
+        space_before=space_before,
         space_after=Pt(3),
         keep_with_next=True,
     )
@@ -385,8 +385,8 @@ def build_document(paper: Paper) -> Any:
     _start_columns(document)
 
     for name in BODY_SECTIONS:
-        if name != "introduction":  # the text opens with the introduction, without a heading
-            _add_heading(document, HEADINGS[name])
+        # No space above the first heading, so both columns start on the same line.
+        _add_heading(document, HEADINGS[name], space_before=NO_SPACE if name == BODY_SECTIONS[0] else BLOCK_GAP)
         _add_body(document, getattr(paper, name))
         _add_figures_and_tables(document, paper, name)
 

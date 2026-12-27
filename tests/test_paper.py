@@ -75,8 +75,8 @@ def test_from_dict_rejects_unknown_field() -> None:
 
 def test_body_sections_have_headings_in_order() -> None:
     assert set(BODY_SECTIONS) <= set(SECTIONS)
-    # The introduction has no heading: it opens the two columns.
-    assert list(HEADINGS) == ["abstract", *BODY_SECTIONS[1:], "references"]
+    assert list(HEADINGS) == ["abstract", *BODY_SECTIONS, "references"]
+    assert [HEADINGS[name][:3] for name in BODY_SECTIONS] == ["1. ", "2. ", "3. ", "4. ", "5. "]
 
 
 def test_format_lines() -> None:
