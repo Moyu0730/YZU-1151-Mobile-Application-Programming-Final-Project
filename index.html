@@ -266,6 +266,13 @@
   </form>
 </dialog>
 
+<dialog id="error" role="alertdialog" aria-labelledby="error-title" aria-describedby="error-text">
+  <form method="dialog">
+    <div class="dialog-head"><div class="seal" aria-hidden="true">!</div><h2 id="error-title">Something went wrong</h2></div>
+    <div class="dialog-body" id="error-text"></div>
+    <div class="dialog-foot"><button class="button button-primary" autofocus>OK</button></div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="assets/js/index.js"></script>

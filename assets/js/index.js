@@ -93,6 +93,12 @@ async function failure(response, action) {
   return `${action} (HTTP ${response.status})${typeof detail === "string" ? `: ${detail}` : ""}`;
 }
 
+// Stays until the user confirms it.
+function showError(message) {
+  $("#error-text").textContent = message;
+  if (!$("#error").open) $("#error").showModal();
+}
+
 function toast(message) {
   const node = $("#toast");
   node.textContent = message;
@@ -781,7 +787,7 @@ async function answer(id, request) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id: request.request_id, ...decision }),
   });
-  if (!response.ok) toast(await failure(response, "Failed to send the review decision"));
+  if (!response.ok) showError(await failure(response, "Failed to send the review decision"));
 }
 
 // ---------- Run ----------
@@ -793,7 +799,7 @@ function listen(id) {
     on("agent", ({ agent, state }) => setAgent(agent, state));
     on("log", ({ message }) => log(message));
     on("paper", (data) => { paper = data; renderPaper(); });
-    on("request", (request) => answer(id, request).catch((error) => toast(error.message)));
+    on("request", (request) => answer(id, request).catch((error) => showError(error.message)));
     on("checks", ({ checks }) => renderChecks(checks));
     on("done", () => { events.close(); resolve(); });
     on("failed", ({ message }) => { events.close(); reject(new Error(message)); });
@@ -845,7 +851,7 @@ $("#compose").addEventListener("submit", async (event) => {
   } catch (error) {
     const message = error instanceof TypeError ? "Cannot reach the backend. Start it with: python app_web.py" : error.message;
     log(`Error: ${message}`);
-    toast(message);
+    showError(message);
   } finally {
     button.disabled = false;
     button.textContent = "Generate another";
@@ -881,8 +887,8 @@ function shuffleTopics() {
 $("#shuffle").addEventListener("click", shuffleTopics);
 shuffleTopics();
 
-// The advisor must decide; Esc must not silently skip a review.
-$("#advisor").addEventListener("cancel", (event) => event.preventDefault());
+// The advisor must decide and an error must be read; Esc must not silently close either.
+for (const dialog of ["#advisor", "#error"]) $(dialog).addEventListener("cancel", (event) => event.preventDefault());
 
 for (const format of ["word", "pdf"]) {
   $(`#download-${format}`).addEventListener("click", () => {
@@ -894,7 +900,7 @@ for (const format of ["word", "pdf"]) {
 $("#figure").addEventListener("change", (event) => {
   const picked = [...event.target.files];
   event.target.value = "";  // so the same file can be picked again after it was removed
-  if (figures.length + picked.length > MAX_FIGURES) toast(`At most ${MAX_FIGURES} figures can be uploaded`);
+  if (figures.length + picked.length > MAX_FIGURES) showError(`At most ${MAX_FIGURES} figures can be uploaded`);
   figures.push(...picked.slice(0, MAX_FIGURES - figures.length));
   renderUploads();
 });

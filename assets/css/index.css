@@ -368,6 +368,7 @@ dialog::backdrop { background: rgba(29, 34, 48, .45); }
 .dialog-foot { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .dialog-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .dialog-head h2:focus { outline: none; }  /* focused by script only, so a stray Enter approves nothing */
+#error-text { white-space: pre-wrap; overflow-wrap: anywhere; }  /* a message of the backend can be long */
 dialog:has(.review-columns) { width: min(1080px, calc(100vw - 32px)); }
 .dialog-body:has(.review-columns) { padding: 0; overflow: hidden; max-height: none; }
 .review-columns { display: grid; grid-template-columns: 1fr 1fr; height: 66vh; }
