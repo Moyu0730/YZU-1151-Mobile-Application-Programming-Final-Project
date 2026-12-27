@@ -103,6 +103,7 @@ def test_header_carries_left_watermark_and_right_page_number_at_9_pt(paper: Pape
         header = section.header.paragraphs[0]
         assert header.alignment == WD_ALIGN_PARAGRAPH.LEFT
         assert header.text.startswith(WATERMARK)
+        assert next(str(run.font.color.rgb) for run in header.runs if run.text.strip()) == "A6A6A6"
         assert "\t" in header.text
         assert "PAGE" in header._element.xml
         assert all(run.font.size == Pt(9) for run in header.runs)

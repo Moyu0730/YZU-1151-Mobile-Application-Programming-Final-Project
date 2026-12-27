@@ -50,6 +50,7 @@ AUTHOR_SIZE = Pt(11)
 FONT_SIZE = Pt(10)
 SMALL_SIZE = Pt(9)  # header, affiliations, captions, tables and references
 TEXT_COLOR = RGBColor(0, 0, 0)
+WATERMARK_COLOR = RGBColor(0xA6, 0xA6, 0xA6)
 INDENT_NONE = Cm(0)
 INDENT = Cm(0.4)
 COLUMN_GAP = Cm(0.6)
@@ -301,7 +302,7 @@ def _add_header(document: Any) -> None:
         header.paragraph_format.first_line_indent = INDENT_NONE
         printable_width = section.page_width - section.left_margin - section.right_margin
         header.paragraph_format.tab_stops.add_tab_stop(printable_width, WD_TAB_ALIGNMENT.RIGHT)
-        _add_run(header, WATERMARK, size=SMALL_SIZE)
+        _add_run(header, WATERMARK, size=SMALL_SIZE).font.color.rgb = WATERMARK_COLOR
         _add_run(header, "\t", size=SMALL_SIZE)
         _add_page_number_field(header)
 
@@ -557,12 +558,18 @@ def convert_to_pdf(docx_path: Path, pdf_path: Path) -> None:
         raise RuntimeError("PDF export failed")
 
 
-def file_name(topic: str, folder: Path) -> str:
-    """The topic as a file name without its extension; a topic exported before gets a number, like "Cats (2)"."""
+def topic_name(topic: str) -> str:
+    """The topic as a file name without its extension."""
     name = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", topic).split())[:MAX_NAME_LENGTH].strip(" .")
     # Windows reserves these names, whatever the extension.
     if not name or re.match(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\.|$)", name):
         name = f"paper {name}".strip()
+    return name
+
+
+def file_name(topic: str, folder: Path) -> str:
+    """A name that is free in the folder; a topic exported before gets a number, like "Cats (2)"."""
+    name = topic_name(topic)
     candidate, number = name, 1
     while any((folder / f"{candidate}{suffix}").exists() for suffix in (".docx", ".pdf")):
         number += 1

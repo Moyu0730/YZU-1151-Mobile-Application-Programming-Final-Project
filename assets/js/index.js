@@ -356,8 +356,8 @@ function tableNode({ caption, headers, rows }, number) {
 // The preview breaks the paper into A4 pages like Word: the blocks fill the left column, the right one, then a new page.
 function newPage() {
   const sheet = el("article", "sheet");
-  const header = el("div", "page-header", WATERMARK);
-  header.append(el("span", "", String($("#paper").childElementCount + 1)));
+  const header = el("div", "page-header");
+  header.append(el("span", "watermark", WATERMARK), el("span", "", String($("#paper").childElementCount + 1)));
   const columns = el("div", "columns");
   columns.append(el("div", "column"), el("div", "column"));
   sheet.append(header, columns);
@@ -929,5 +929,5 @@ controls.addEventListener("reset", () => {
   applySettings();
 });
 
-$(".page-header").textContent = WATERMARK;
+$(".page-header .watermark").textContent = WATERMARK;
 updateOverall();

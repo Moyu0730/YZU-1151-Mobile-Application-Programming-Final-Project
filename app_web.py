@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from core.main_agent import ROOT
 from core.paper import Figure, Paper
 from core.progress import listener
+from tools.exporter import topic_name
 from workflows import WORKFLOWS
 
 OUTPUT = ROOT / "output"
@@ -32,6 +33,7 @@ FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif
 class Run:
     """One paper being generated: its event queue for the page and the advisor answers it waits for."""
 
+    topic: str = ""
     events: asyncio.Queue[tuple[str, dict[str, Any]]] = field(default_factory=asyncio.Queue)
     answers: asyncio.Queue[dict[str, Any]] = field(default_factory=asyncio.Queue)
     pending: set[str] = field(default_factory=set)
@@ -139,7 +141,7 @@ async def create_paper(
         path.write_bytes(data)
         paper.figures.append(Figure(caption="", path=path.relative_to(ROOT).as_posix()))
 
-    runs[paper_id] = run = Run()
+    runs[paper_id] = run = Run(topic)
     task = asyncio.create_task(drive(run, pipeline, paper))
     tasks.add(task)
     task.add_done_callback(tasks.discard)
@@ -172,10 +174,11 @@ async def respond(paper_id: str, decision: Decision) -> dict[str, bool]:
 
 @app.get("/api/papers/{paper_id}/download")
 def download(paper_id: str, format: Literal["docx", "pdf"]) -> FileResponse:
-    path = get_run(paper_id).files.get(format)
+    run = get_run(paper_id)
+    path = run.files.get(format)
     if path is None or not Path(path).is_file():
         raise HTTPException(404, "The paper has not been exported yet")
-    return FileResponse(path, filename=Path(path).name)  # named after the topic
+    return FileResponse(path, filename=topic_name(run.topic) + Path(path).suffix)  # without the number of output/
 
 
 if __name__ == "__main__":

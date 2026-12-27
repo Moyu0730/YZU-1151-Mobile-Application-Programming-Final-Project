@@ -316,6 +316,7 @@ textarea:focus, select:focus { border-color: var(--run); }
          line-height: 1.15; text-align: left; position: relative; }
 .sheets .sheet { display: flex; flex-direction: column; }
 .page-header { position: absolute; top: 10mm; left: 20mm; right: 20mm; line-height: 1; font-size: 9pt; display: flex; justify-content: space-between; }
+.watermark { color: #a6a6a6; }
 .sheet .paper-title { font-size: 20pt; font-weight: 700; margin: 0 0 8pt; }
 .sheet h3 { font-size: 12pt; font-weight: 700; margin: 8pt 0 3pt; }
 .sheet p { margin: 0; text-align: justify; hyphens: auto; }

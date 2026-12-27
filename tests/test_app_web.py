@@ -79,6 +79,7 @@ def test_full_run_streams_events_and_serves_files(backend: Path) -> None:
             assert events[1][1]["kind"] == "outline"
             download = await client.get(f"/api/papers/{paper_id}/download", params={"format": "pdf"})
             assert download.text == "pdf"
+            assert download.headers["content-disposition"] == 'attachment; filename="Cats.pdf"'
         assert (backend / "output" / paper_id / "figure_1.png").read_bytes() == b"\x89PNG"
         assert (backend / "output" / paper_id / "figure_2.jpg").read_bytes() == b"JPG"
 
