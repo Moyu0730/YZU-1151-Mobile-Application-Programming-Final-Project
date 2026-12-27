@@ -1,4 +1,4 @@
-"""Export a checked paper to Word and PDF, following the APA 7th edition Paper Format in the README."""
+"""Export a checked paper to Word and PDF, following the two-column Paper Format in the README."""
 
 import contextlib
 import re
@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from docx import Document
+from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Inches, Pt, RGBColor
+from docx.shared import Cm, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
@@ -34,11 +35,17 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "templates" / "paper_template.docx"
 FONT_NAME = "Times New Roman"
 EAST_ASIAN_FONT = "Microsoft JhengHei"
-FONT_SIZE = Pt(12)
+TITLE_SIZE = Pt(20)
+HEADING_SIZE = Pt(12)
+AUTHOR_SIZE = Pt(11)
+FONT_SIZE = Pt(10)
+SMALL_SIZE = Pt(9)  # header, affiliations, captions, tables and references
 TEXT_COLOR = RGBColor(0, 0, 0)
-INDENT_NONE = Inches(0)
-INDENT_HALF_INCH = Inches(0.5)
-FIGURE_WIDTH = Cm(12)
+INDENT_NONE = Cm(0)
+INDENT = Cm(0.4)
+COLUMN_GAP = Cm(0.8)
+NO_SPACE = Pt(0)
+BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 
 # APA sets statistical symbols in italics: a symbol, an optional (df), then =, < or >.
@@ -53,35 +60,36 @@ def _add_run(
     bold: bool = False,
     italic: bool = False,
     superscript: bool = False,
+    size: Pt = FONT_SIZE,
 ) -> Run:
     run = paragraph.add_run(text)
     run.bold = bold
     run.italic = italic
     run.font.superscript = superscript
     run.font.name = FONT_NAME
-    run.font.size = FONT_SIZE
+    run.font.size = size
     run.font.color.rgb = TEXT_COLOR
     run._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), EAST_ASIAN_FONT)
     return run
 
 
-def _add_markdown_text(paragraph: Paragraph, text: str, *, bold: bool = False) -> None:
+def _add_markdown_text(paragraph: Paragraph, text: str, *, bold: bool = False, size: Pt = FONT_SIZE) -> None:
     """Add text to a paragraph; `*text*` becomes italic."""
     for index, part in enumerate(re.split(r"\*(.+?)\*", text)):
         if part:
-            _add_run(paragraph, part, bold=bold, italic=index % 2 == 1)
+            _add_run(paragraph, part, bold=bold, italic=index % 2 == 1, size=size)
 
 
-def _add_stat_text(paragraph: Paragraph, text: str, *, bold: bool = False, italic: bool = False) -> None:
+def _add_stat_text(paragraph: Paragraph, text: str, *, size: Pt = FONT_SIZE) -> None:
     """Add text to a paragraph with APA statistical symbols italicized."""
     last = 0
     for match in STAT_SYMBOL.finditer(text):
         if match.start() > last:
-            _add_run(paragraph, text[last : match.start()], bold=bold, italic=italic)
-        _add_run(paragraph, match.group(1), bold=bold, italic=True)
+            _add_run(paragraph, text[last : match.start()], size=size)
+        _add_run(paragraph, match.group(1), italic=True, size=size)
         last = match.end()
     if last < len(text):
-        _add_run(paragraph, text[last:], bold=bold, italic=italic)
+        _add_run(paragraph, text[last:], size=size)
 
 
 def _add_paragraph(
@@ -90,39 +98,57 @@ def _add_paragraph(
     *,
     style: str = "Normal",
     align: Any = WD_ALIGN_PARAGRAPH.LEFT,
+    size: Pt = FONT_SIZE,
     bold: bool = False,
-    italic: bool = False,
     first_line_indent: Any = INDENT_NONE,
     left_indent: Any = INDENT_NONE,
-    line_spacing: float = 2.0,
-    page_break_before: bool = False,
+    space_before: Pt = NO_SPACE,
+    space_after: Pt = NO_SPACE,
     keep_with_next: bool = False,
     parse_italics: bool = False,
     italicize_stats: bool = False,
 ) -> Paragraph:
     paragraph: Paragraph = document.add_paragraph(style=style)
     paragraph.alignment = align
-    paragraph.paragraph_format.line_spacing = line_spacing
-    paragraph.paragraph_format.space_before = Pt(0)
-    paragraph.paragraph_format.space_after = Pt(0)
+    paragraph.paragraph_format.line_spacing = 1.0
+    paragraph.paragraph_format.space_before = space_before
+    paragraph.paragraph_format.space_after = space_after
     paragraph.paragraph_format.left_indent = left_indent
     paragraph.paragraph_format.first_line_indent = first_line_indent
-    paragraph.paragraph_format.page_break_before = page_break_before
     paragraph.paragraph_format.keep_with_next = keep_with_next
     if text:
         if parse_italics:
-            _add_markdown_text(paragraph, text, bold=bold)
+            _add_markdown_text(paragraph, text, bold=bold, size=size)
         elif italicize_stats:
-            _add_stat_text(paragraph, text, bold=bold, italic=italic)
+            _add_stat_text(paragraph, text, size=size)
         else:
-            _add_run(paragraph, text, bold=bold, italic=italic)
+            _add_run(paragraph, text, bold=bold, size=size)
     return paragraph
 
 
-def _add_body(document: Any, text: str, *, indent: Any = INDENT_HALF_INCH) -> None:
-    for line in text.splitlines():
-        if line.strip():
-            _add_paragraph(document, line.strip(), first_line_indent=indent, italicize_stats=True)
+def _add_heading(document: Any, text: str) -> None:
+    _add_paragraph(
+        document,
+        text,
+        style="Heading 1",
+        size=HEADING_SIZE,
+        bold=True,
+        space_before=BLOCK_GAP,
+        space_after=Pt(3),
+        keep_with_next=True,
+    )
+
+
+def _add_body(document: Any, text: str) -> None:
+    """Add justified paragraphs; the first one after a heading is not indented."""
+    for index, line in enumerate(line.strip() for line in text.splitlines() if line.strip()):
+        _add_paragraph(
+            document,
+            line,
+            align=WD_ALIGN_PARAGRAPH.JUSTIFY,
+            first_line_indent=INDENT if index else INDENT_NONE,
+            italicize_stats=True,
+        )
 
 
 def _figure_file(path: str) -> Path:
@@ -140,23 +166,23 @@ def _figure_file(path: str) -> Path:
 
 
 def _add_page_number_field(paragraph: Paragraph) -> None:
-    begin = _add_run(paragraph, "")
+    begin = _add_run(paragraph, "", size=SMALL_SIZE)
     fld_begin = OxmlElement("w:fldChar")
     fld_begin.set(qn("w:fldCharType"), "begin")
     begin._element.append(fld_begin)
 
-    instruction = _add_run(paragraph, "")
+    instruction = _add_run(paragraph, "", size=SMALL_SIZE)
     instruction_text = OxmlElement("w:instrText")
     instruction_text.set(qn("xml:space"), "preserve")
     instruction_text.text = " PAGE "
     instruction._element.append(instruction_text)
 
-    separate = _add_run(paragraph, "")
+    separate = _add_run(paragraph, "", size=SMALL_SIZE)
     fld_separate = OxmlElement("w:fldChar")
     fld_separate.set(qn("w:fldCharType"), "separate")
     separate._element.append(fld_separate)
 
-    end = _add_run(paragraph, "")
+    end = _add_run(paragraph, "", size=SMALL_SIZE)
     fld_end = OxmlElement("w:fldChar")
     fld_end.set(qn("w:fldCharType"), "end")
     end._element.append(fld_end)
@@ -166,7 +192,7 @@ def _add_header(document: Any) -> None:
     for section in document.sections:
         section.different_first_page_header_footer = False
         section.header.is_linked_to_previous = False
-        section.header_distance = INDENT_HALF_INCH
+        section.header_distance = Cm(1)
         header = section.header.paragraphs[0] if section.header.paragraphs else section.header.add_paragraph()
         for run in list(header.runs):
             run._element.getparent().remove(run._element)
@@ -175,56 +201,59 @@ def _add_header(document: Any) -> None:
         header.paragraph_format.space_before = Pt(0)
         header.paragraph_format.space_after = Pt(0)
         header.paragraph_format.line_spacing = 1.0
-        header.paragraph_format.first_line_indent = Inches(0)
+        header.paragraph_format.first_line_indent = INDENT_NONE
         printable_width = section.page_width - section.left_margin - section.right_margin
         header.paragraph_format.tab_stops.add_tab_stop(printable_width, WD_TAB_ALIGNMENT.RIGHT)
-        _add_run(header, WATERMARK)
-        _add_run(header, "\t")
+        _add_run(header, WATERMARK, size=SMALL_SIZE)
+        _add_run(header, "\t", size=SMALL_SIZE)
         _add_page_number_field(header)
 
 
-def _add_title_page(document: Any, paper: Paper) -> None:
-    for _ in range(3):
-        _add_paragraph(document)
-    _add_paragraph(document, paper.title, style="Title", align=WD_ALIGN_PARAGRAPH.CENTER, bold=True)
-    _add_paragraph(document)
+def _add_front_matter(document: Any, paper: Paper) -> None:
+    """Add the full-width block above the columns: title, authors, affiliations, abstract and keywords."""
+    _add_paragraph(document, paper.title, style="Title", size=TITLE_SIZE, bold=True, space_after=BLOCK_GAP)
 
     affiliations = list(dict.fromkeys(author.affiliation for author in paper.authors))
     if paper.authors:
-        author_paragraph = _add_paragraph(document, align=WD_ALIGN_PARAGRAPH.CENTER)
+        author_paragraph = _add_paragraph(document, space_after=Pt(3))
         for index, author in enumerate(paper.authors):
             if index:
                 separator = (
                     ", " if index < len(paper.authors) - 1 else (", and " if len(paper.authors) > 2 else " and ")
                 )
-                _add_run(author_paragraph, separator)
-            _add_run(author_paragraph, author.name)
+                _add_run(author_paragraph, separator, bold=True, size=AUTHOR_SIZE)
+            _add_run(author_paragraph, author.name, bold=True, size=AUTHOR_SIZE)
             if len(affiliations) > 1:
-                _add_run(author_paragraph, str(affiliations.index(author.affiliation) + 1), superscript=True)
+                number = str(affiliations.index(author.affiliation) + 1)
+                _add_run(author_paragraph, number, bold=True, superscript=True, size=AUTHOR_SIZE)
 
     for index, affiliation in enumerate(affiliations, start=1):
-        affiliation_paragraph = _add_paragraph(document, align=WD_ALIGN_PARAGRAPH.CENTER)
+        affiliation_paragraph = _add_paragraph(document)
         if len(affiliations) > 1:
-            _add_run(affiliation_paragraph, str(index), superscript=True)
-        _add_run(affiliation_paragraph, affiliation)
+            _add_run(affiliation_paragraph, str(index), superscript=True, size=SMALL_SIZE)
+        _add_run(affiliation_paragraph, affiliation, size=SMALL_SIZE)
 
-
-def _add_abstract_page(document: Any, paper: Paper) -> None:
-    _add_paragraph(
-        document,
-        HEADINGS["abstract"],
-        style="Heading 1",
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        bold=True,
-        page_break_before=True,
-        keep_with_next=True,
-    )
-    _add_body(document, paper.abstract, indent=Inches(0))
+    _add_heading(document, HEADINGS["abstract"])
+    _add_body(document, paper.abstract)
     if paper.keywords:
         line = keywords_line(paper.keywords)
-        keyword_paragraph = _add_paragraph(document, first_line_indent=INDENT_HALF_INCH)
-        _add_run(keyword_paragraph, KEYWORDS_LABEL, italic=True)
+        keyword_paragraph = _add_paragraph(document, space_before=Pt(4))
+        _add_run(keyword_paragraph, KEYWORDS_LABEL, bold=True)
         _add_run(keyword_paragraph, line[len(KEYWORDS_LABEL) :])
+
+
+def _start_columns(document: Any) -> None:
+    """End the full-width block with a rule; everything added after it flows in two columns."""
+    rule = document.paragraphs[-1]  # Word draws no border on the empty paragraph that holds the section break
+    rule.paragraph_format.space_after = BLOCK_GAP
+    borders = OxmlElement("w:pBdr")
+    _set_border(borders, "bottom", "single")
+    borders[0].set(qn("w:space"), "4")
+    rule._p.get_or_add_pPr().insert_element_before(borders, "w:spacing")
+    section = document.add_section(WD_SECTION.CONTINUOUS)
+    columns = section._sectPr.find(qn("w:cols"))
+    columns.set(qn("w:num"), "2")
+    columns.set(qn("w:space"), str(COLUMN_GAP.twips))
 
 
 def _set_border(parent: Any, edge: str, style: str) -> None:
@@ -275,6 +304,14 @@ def _style_apa_table(grid: Any) -> None:
         _set_border(borders, edge, style)
     table_properties.append(borders)
 
+    margins = OxmlElement("w:tblCellMar")  # none, so the rules are exactly one column wide
+    for edge in ("left", "right"):
+        margin = OxmlElement(f"w:{edge}")
+        margin.set(qn("w:w"), "0")
+        margin.set(qn("w:type"), "dxa")
+        margins.append(margin)
+    table_properties.append(margins)
+
     header_tr_properties = grid.rows[0]._tr.get_or_add_trPr()
     header_tr_properties.append(OxmlElement("w:tblHeader"))
 
@@ -290,21 +327,29 @@ def _populate_cell(cell: Any, text: str, column_index: int, *, is_header: bool =
     paragraph = cell.paragraphs[0]
     paragraph.clear()
     paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT if column_index == 0 else WD_ALIGN_PARAGRAPH.CENTER
-    paragraph.paragraph_format.line_spacing = 1.5
-    paragraph.paragraph_format.space_before = Pt(0)
-    paragraph.paragraph_format.space_after = Pt(0)
+    paragraph.paragraph_format.line_spacing = 1.0
+    paragraph.paragraph_format.space_before = Pt(1)
+    paragraph.paragraph_format.space_after = Pt(1)
     paragraph.paragraph_format.first_line_indent = INDENT_NONE
     if is_header and STAT_HEADER.match(text.strip()):
-        _add_run(paragraph, text, italic=True)
+        _add_run(paragraph, text, italic=True, size=SMALL_SIZE)
     elif is_header:
-        _add_run(paragraph, text)
+        _add_run(paragraph, text, size=SMALL_SIZE)
     else:
-        _add_stat_text(paragraph, text)
+        _add_stat_text(paragraph, text, size=SMALL_SIZE)
+
+
+def _add_caption(document: Any, label: str, caption: str, **options: Any) -> None:
+    """Add "Figure 1. Caption" with the label in bold."""
+    paragraph = _add_paragraph(document, **options)
+    _add_run(paragraph, f"{label}. ", bold=True, size=SMALL_SIZE)
+    _add_run(paragraph, caption, size=SMALL_SIZE)
 
 
 def _add_table(document: Any, number: int, table: Table) -> None:
-    _add_paragraph(document, table_label(number), bold=True, keep_with_next=True)
-    _add_paragraph(document, table.caption, italic=True, keep_with_next=True)
+    _add_caption(
+        document, table_label(number), table.caption, space_before=BLOCK_GAP, space_after=Pt(3), keep_with_next=True
+    )
     if not table.headers:
         return
     grid = document.add_table(rows=1, cols=len(table.headers))
@@ -314,67 +359,47 @@ def _add_table(document: Any, number: int, table: Table) -> None:
         for column_index, (cell, value) in enumerate(zip(grid.add_row().cells, row, strict=True)):
             _populate_cell(cell, value, column_index)
     _style_apa_table(grid)
+    _add_paragraph(document)  # space between the table and the next block
 
 
 def _add_figures_and_tables(document: Any, paper: Paper, section: str) -> None:
     """Add the figures printed after `section`, numbered across the paper, and after the Results the tables."""
+    page = document.sections[-1]
+    column_width = (page.page_width - page.left_margin - page.right_margin - COLUMN_GAP) // 2
     for number, figure in enumerate(paper.figures, start=1):
         if figure.section != section:
             continue
-        _add_paragraph(document, figure_label(number), bold=True, keep_with_next=True)
-        _add_paragraph(document, figure.caption, italic=True, keep_with_next=True)
-        image_paragraph = _add_paragraph(document)
-        image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=FIGURE_WIDTH)
+        image_paragraph = _add_paragraph(document, space_before=BLOCK_GAP, space_after=Pt(3), keep_with_next=True)
+        image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=column_width)
+        _add_caption(document, figure_label(number), figure.caption, space_after=BLOCK_GAP)
     for number, table in enumerate(paper.tables, start=1):
         if section == "results":
             _add_table(document, number, table)
 
 
 def build_document(paper: Paper) -> Any:
-    """Build the APA 7th edition Word document from the template."""
+    """Build the two-column Word document from the template."""
     document = Document(str(TEMPLATE))
     _add_header(document)
-    _add_title_page(document, paper)
-    _add_abstract_page(document, paper)
+    _add_front_matter(document, paper)
+    _start_columns(document)
 
-    # APA repeats the bold centered paper title on page 3 in place of an Introduction heading.
-    _add_paragraph(
-        document,
-        paper.title,
-        style="Heading 1",
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        bold=True,
-        page_break_before=True,
-        keep_with_next=True,
-    )
     for name in BODY_SECTIONS:
-        if name != "introduction":
-            _add_paragraph(
-                document,
-                HEADINGS[name],
-                style="Heading 1",
-                align=WD_ALIGN_PARAGRAPH.CENTER,
-                bold=True,
-                keep_with_next=True,
-            )
+        if name != "introduction":  # the text opens with the introduction, without a heading
+            _add_heading(document, HEADINGS[name])
         _add_body(document, getattr(paper, name))
         _add_figures_and_tables(document, paper, name)
 
-    _add_paragraph(
-        document,
-        HEADINGS["references"],
-        style="Heading 1",
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        bold=True,
-        page_break_before=True,
-        keep_with_next=True,
-    )
+    _add_heading(document, HEADINGS["references"])
     for reference in sort_references(paper.references):
         _add_paragraph(
             document,
             format_reference(reference),
-            left_indent=INDENT_HALF_INCH,
-            first_line_indent=Inches(-0.5),
+            align=WD_ALIGN_PARAGRAPH.JUSTIFY,
+            size=SMALL_SIZE,
+            left_indent=INDENT,
+            first_line_indent=-INDENT,
+            space_after=Pt(2),
             parse_italics=True,
         )
     return document

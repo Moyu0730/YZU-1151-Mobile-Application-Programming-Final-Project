@@ -75,7 +75,7 @@ def test_from_dict_rejects_unknown_field() -> None:
 
 def test_body_sections_have_headings_in_order() -> None:
     assert set(BODY_SECTIONS) <= set(SECTIONS)
-    # The introduction has no heading: APA repeats the title above it.
+    # The introduction has no heading: it opens the two columns.
     assert list(HEADINGS) == ["abstract", *BODY_SECTIONS[1:], "references"]
 
 

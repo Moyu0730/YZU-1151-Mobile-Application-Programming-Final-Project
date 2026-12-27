@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 from core.paper import Figure, Table
 
 ROOT = Path(__file__).resolve().parent.parent
-SIZE = (1200, 800)
+SIZE = (900, 640)  # printed one column wide, so the text stays readable
 LEFT, RIGHT, TOP, BOTTOM = 160, 60, 50, 120  # plot margins in px
 FONT_SIZE = 32
 BLACK, GRAY, WHITE = (0, 0, 0), (170, 170, 170), (255, 255, 255)
