@@ -164,11 +164,20 @@ function captionNode(label, number, caption) {
   return line;
 }
 
+const imageSizes = new Map();  // image URL -> [width, height]
+
 function figureNode({ caption, path }, number) {
   const figure = el("figure", "figure");
   const image = el("img");
   image.src = `/${path}`;
   image.alt = caption;
+  // The page breaks need the height of every image: lay the paper out again once a new one is loaded.
+  const size = imageSizes.get(image.src);
+  if (size) [image.width, image.height] = size;
+  else image.addEventListener("load", () => {
+    imageSizes.set(image.src, [image.naturalWidth, image.naturalHeight]);
+    if (paper) renderPaper();
+  }, { once: true });
   figure.append(image, captionNode(FIGURE_LABEL, number, caption));
   return figure;
 }
@@ -187,13 +196,71 @@ function tableNode({ caption, headers, rows }, number) {
   return wrap;
 }
 
-// shortcut: the paper is one tall sheet and each section balances its own two columns, so nobody scrolls back up
-// for the right column; Word and PDF flow the columns across real A4 pages.
-function columns(sheet, heading) {
-  const block = el("section", "columns");
-  block.append(el("h3", "", heading));
-  sheet.append(block);
-  return block;
+// ---------- Pages ----------
+// The preview breaks the paper into A4 pages like Word: the blocks fill the left column, the right one, then a new page.
+function newPage() {
+  const sheet = el("article", "sheet");
+  const header = el("div", "page-header", WATERMARK);
+  header.append(el("span", "", String($("#paper").childElementCount + 1)));
+  const columns = el("div", "columns");
+  columns.append(el("div", "column"), el("div", "column"));
+  sheet.append(header, columns);
+  $("#paper").append(sheet);
+  return sheet;
+}
+
+const bottomOf = (node) => node.getBoundingClientRect().bottom;
+
+// Cut a paragraph at the last line that ends above `limit`; return the rest, or null when it should move as a whole.
+function splitParagraph(paragraph, limit) {
+  const lines = [];  // the first word of every line
+  const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    for (const { index } of node.data.matchAll(/\S+/g)) {
+      range.setStart(node, index);
+      range.setEnd(node, index + 1);
+      const { top, bottom } = range.getBoundingClientRect();
+      if (!lines.length || top > lines.at(-1).top + 5) lines.push({ node, index, top, bottom });
+    }
+  }
+  // Like Word, never leave a single line of a paragraph alone in a column.
+  const kept = Math.min(lines.filter((line) => line.bottom <= limit).length, lines.length - 2);
+  if (kept < 2) return null;
+  range.setStart(lines[kept].node, lines[kept].index);
+  range.setEndAfter(paragraph.lastChild);
+  const rest = paragraph.cloneNode();
+  rest.append(range.extractContents());
+  rest.classList.remove("indent");
+  paragraph.classList.add("continues");
+  return rest;
+}
+
+function layOut(blocks, firstPage) {
+  const columns = [...firstPage.querySelectorAll(".column")];
+  let column = columns.shift();
+  const nextColumn = () => {
+    if (!columns.length) columns.push(...newPage().querySelectorAll(".column"));
+    column = columns.shift();
+  };
+  const place = (block) => {
+    column.append(block);
+    const limit = bottomOf(column) + 0.5;
+    if (bottomOf(block) <= limit) return;
+    const rest = block.matches("p:not(.reference)") ? splitParagraph(block, limit) : null;
+    if (rest) {
+      nextColumn();
+      place(rest);
+    } else if (block.previousSibling) {  // a block alone in its column has nowhere better to go
+      const heading = block.previousSibling.matches("h3") ? block.previousSibling : null;
+      if (heading && !heading.previousSibling) return;
+      nextColumn();
+      if (heading) column.append(heading);
+      place(block);
+    }
+  };
+  blocks.forEach(place);
 }
 
 // Author line: "A", "A and B", "A, B, and C", each with an affiliation number when there are several affiliations.
@@ -210,13 +277,12 @@ function authorLine(authors, affiliations) {
 function renderPaper() {
   const p = paper;
   const revised = (name) => (p.retries?.[name] ?? 0) > 0;
+  const scrolled = $("#viewer").scrollTop;
   $("#paper").replaceChildren();
   $("#empty").hidden = true;
   $("#paper").hidden = false;
-
-  const sheet = el("article", "sheet");
-  sheet.append(el("div", "page-header", WATERMARK));
-  $("#paper").append(sheet);
+  $("#pages").style.transform = "none";  // measure the pages at their real size
+  const sheet = newPage();
 
   const front = el("header", "front");  // full width, above the columns
   const title = el("h2", "paper-title");
@@ -238,10 +304,11 @@ function renderPaper() {
       front.append(line);
     }
   } else skeleton(front);
-  sheet.append(front);
+  $(".columns", sheet).before(front);
 
+  const text = el("div");
   for (const section of BODY_SECTIONS) {
-    const text = columns(sheet, PAPER_HEADINGS[section]);
+    text.append(el("h3", "", PAPER_HEADINGS[section]));
     if (!p[section]) { skeleton(text, 4); continue; }
     paragraphs(text, p[section], revised(section));
     // A figure is printed after its section (the flowchart after the Method) but numbered across the paper.
@@ -250,15 +317,94 @@ function renderPaper() {
   }
 
   if (p.references?.length) {
-    const refs = columns(sheet, PAPER_HEADINGS.references);
+    text.append(el("h3", "", PAPER_HEADINGS.references));
     for (const r of p.references) {
       const ref = el("p", "reference", `${apaAuthors(r.authors)} (${r.year}). ${r.title}. `);
       ref.append(el("i", "", [r.journal, r.volume].filter(Boolean).join(", ")));
       ref.append(`${r.issue ? `(${r.issue})` : ""}${r.pages ? `, ${r.pages.replaceAll("-", "\u2013")}` : ""}.`);
-      refs.append(ref);
+      text.append(ref);
     }
   }
+  const blocks = [...text.children];
+  blocks.forEach((block, i) => { if (block.matches("p") && blocks[i - 1].matches("p")) block.classList.add("indent"); });
+  layOut(blocks, sheet);
+  applyZoom();
+  $("#viewer").scrollTop = scrolled;  // a rewritten section must not throw the reader back to page 1
 }
+
+// ---------- Page viewer ----------
+const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const PAGE_GAP = 12;  // px around the pages, as in index.css
+let zoom = 1;
+let fit = "width";  // "width", "page" or null after a manual zoom
+
+const sheets = () => [...document.querySelectorAll("#pages .sheet")].filter((sheet) => sheet.offsetWidth);
+
+function applyZoom() {
+  const viewer = $("#viewer");
+  const pages = $("#pages");
+  const { offsetWidth: width, offsetHeight: height } = sheets()[0];
+  const wide = (viewer.clientWidth - 2 * PAGE_GAP) / width;
+  if (fit === "width") zoom = wide;
+  if (fit === "page") zoom = Math.min(wide, (viewer.clientHeight - 2 * PAGE_GAP) / height);
+  pages.style.transform = `scale(${zoom})`;
+  $("#viewer-size").style.width = `${width * zoom}px`;
+  $("#viewer-size").style.height = `${pages.offsetHeight * zoom}px`;
+  $("#zoom-text").textContent = `${Math.round(zoom * 100)}%`;
+  $("#zoom-out").disabled = zoom <= ZOOMS[0];
+  $("#zoom-in").disabled = zoom >= ZOOMS.at(-1);
+  $("#fit").textContent = fit === "width" ? "Fit to page" : "Fit to width";
+  showPageNumber();
+}
+
+// Keep the same spot of the paper in the middle of the viewer.
+function changeZoom(change) {
+  const viewer = $("#viewer");
+  const middle = viewer.clientHeight / 2;
+  const before = zoom;
+  change();
+  applyZoom();
+  viewer.scrollTop = zoom === before ? viewer.scrollTop : (viewer.scrollTop + middle) * (zoom / before) - middle;
+}
+
+function stepZoom(direction) {
+  const next = direction > 0 ? ZOOMS.find((z) => z > zoom + 0.005) : ZOOMS.findLast((z) => z < zoom - 0.005);
+  if (next) changeZoom(() => { fit = null; zoom = next; });
+}
+
+function currentPage() {
+  const middle = $("#viewer").getBoundingClientRect().top + $("#viewer").getBoundingClientRect().height / 2;
+  return Math.max(1, sheets().filter((sheet) => sheet.getBoundingClientRect().top <= middle).length);
+}
+
+function showPageNumber() {
+  $("#page-count").textContent = `of ${sheets().length}`;
+  if (document.activeElement !== $("#page-number")) $("#page-number").value = currentPage();
+}
+
+function goToPage(number) {
+  const all = sheets();
+  const page = all[Math.min(Math.max(number, 1), all.length) - 1];
+  $("#viewer").scrollTop = page.offsetTop * zoom;
+}
+
+$("#viewer").addEventListener("scroll", showPageNumber, { passive: true });
+$("#viewer").addEventListener("wheel", (event) => {
+  if (!event.ctrlKey) return;
+  event.preventDefault();  // zoom the paper, not the whole web page
+  stepZoom(-event.deltaY);
+}, { passive: false });
+$("#zoom-in").addEventListener("click", () => stepZoom(1));
+$("#zoom-out").addEventListener("click", () => stepZoom(-1));
+$("#fit").addEventListener("click", () => changeZoom(() => { fit = fit === "width" ? "page" : "width"; }));
+$("#page-number").addEventListener("keydown", (event) => { if (event.key === "Enter") event.target.blur(); });
+$("#page-number").addEventListener("focus", (event) => event.target.select());
+$("#page-number").addEventListener("blur", (event) => {
+  const number = Number.parseInt(event.target.value, 10);
+  if (number && number !== currentPage()) goToPage(number);
+  showPageNumber();
+});
+new ResizeObserver(applyZoom).observe($("#viewer"));
 
 // ---------- Advisor (human-in-the-loop) ----------
 function ask(title, note, body, buttons) {
@@ -463,6 +609,8 @@ function reset() {
   $("#paper").replaceChildren();
   $("#paper").hidden = true;
   $("#empty").hidden = false;
+  applyZoom();
+  $("#viewer").scrollTop = 0;
   $("#download-word").disabled = true;
   $("#download-pdf").disabled = true;
 }

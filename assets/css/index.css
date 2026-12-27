@@ -274,27 +274,46 @@ textarea:focus, select:focus { border-color: var(--run); }
 .check[data-state="warn"] { background: var(--warn-soft); color: var(--warn); }
 .check[data-state="fail"] { background: var(--bad-soft); color: var(--bad); }
 
-.sheet-wrap { background: var(--desk); border-radius: var(--radius); padding: 28px; overflow: auto; }
-.sheets { display: grid; gap: 24px; }
+/* Page viewer, like the PDF viewer of a browser: the pages scroll inside a panel that stays in view. */
+.preview { min-width: 0; display: flex; flex-direction: column; height: calc(100vh / var(--scale) - 62px - 2 * var(--gap)); min-height: 440px;
+           position: sticky; top: calc(62px + var(--gap)); }
+:root[data-layout="stacked"] .preview { position: static; }
+.viewer-bar { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px 8px; font-size: 13px;
+              border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.viewer-bar button { min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; white-space: nowrap; }
+.viewer-bar button:not(:disabled):hover { background: var(--chip); }
+.viewer-bar button:disabled { opacity: .4; cursor: default; }
+#zoom-out, #zoom-in { font-size: 18px; line-height: 1; }
+#zoom-text { min-width: 44px; text-align: center; }
+#page-number { width: 38px; height: 26px; padding: 0; text-align: center; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.viewer-bar .divider { width: 1px; height: 18px; margin: 0 6px; background: var(--line); }
+.viewer { flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 12px; background: var(--desk);
+          border: 1px solid var(--line); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+#viewer-size { margin: 0 auto; overflow: hidden; }
+#pages { width: 210mm; transform-origin: 0 0; }  /* index.js scales it */
+.sheets { display: grid; gap: 12px; }
+.sheets[hidden] { display: none; }
 /* White paper in every theme, typeset like a two-column journal (README "Paper Format"): A4, 2 cm margins,
    Times New Roman 10 pt, single spaced, justified, a full-width title and abstract above the columns. */
 .sheet { font-size-adjust: none; --surface: #ffffff; --ink: #000000; --muted: #444444; --ok: #2f7a4f; --warn: #9a6700; --run: #2a5db0;
-         color: var(--ink); background: var(--surface); width: 100%; max-width: 210mm; min-height: 297mm; margin: 0 auto;
+         color: var(--ink); background: var(--surface); width: 210mm; height: 297mm; overflow: hidden;
          padding: 20mm; box-shadow: 0 2px 12px rgba(0,0,0,.12); font-family: "Times New Roman", Times, serif; font-size: 10pt;
          line-height: 1.15; text-align: left; position: relative; }
-.page-header { position: absolute; top: 10mm; left: 20mm; right: 20mm; line-height: 1; font-size: 9pt; }
+.sheets .sheet { display: flex; flex-direction: column; }
+.page-header { position: absolute; top: 10mm; left: 20mm; right: 20mm; line-height: 1; font-size: 9pt; display: flex; justify-content: space-between; }
 .sheet .paper-title { font-size: 20pt; font-weight: 700; margin: 0 0 8pt; }
-.sheet h3 { font-size: 12pt; font-weight: 700; margin: 8pt 0 3pt; break-after: avoid; }
+.sheet h3 { font-size: 12pt; font-weight: 700; margin: 8pt 0 3pt; }
 .sheet p { margin: 0; text-align: justify; hyphens: auto; }
-.sheet p + p { text-indent: 4mm; }
+.sheet .indent { text-indent: 4mm; }
+.sheet .continues { text-align-last: justify; }  /* its last line goes on in the next column */
 .front { border-bottom: 1px solid var(--ink); padding-bottom: 10pt; margin-bottom: 8pt; }
 .sheet .paper-authors { font-size: 11pt; font-weight: 700; text-align: left; margin-bottom: 3pt; }
 .sheet .paper-affiliation { font-size: 9pt; text-align: left; text-indent: 0; }
 .sheet .keywords { text-indent: 0; margin-top: 4pt; }
-.columns { columns: 2; column-gap: 6mm; }
-.columns > h3:first-child { margin-top: 0; }
-.columns + .columns { margin-top: 8pt; }
-.sheet .figure, .sheet .table { margin: 8pt 0; break-inside: avoid; }
+.columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 100%; gap: 6mm; }
+.column { min-width: 0; }
+.column > :first-child { margin-top: 0 !important; }  /* both columns start on the same line */
+.sheet .figure, .sheet .table { margin: 8pt 0; }
 .sheet .caption { font-size: 9pt; margin: 3pt 0; }
 .sheet figure img { display: block; width: 100%; height: auto; max-height: 120mm; object-fit: contain; }
 /* Tables: horizontal rules only, above and below the header and at the bottom. */
@@ -368,9 +387,7 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .palettes { grid-template-columns: repeat(4, 1fr); }
   .layout { grid-template-columns: 1fr; padding: 16px; }
   .topbar { padding: 10px 16px; }
-  .sheet { padding: 72px 24px 48px; min-height: 0; }
-  .page-header { left: 24px; right: 24px; }
-  .columns { columns: 1; }
+  .preview { position: static; height: 85vh; padding: 12px; }
   dialog[open] { display: flex; }
   dialog form { display: flex; flex-direction: column; min-width: 0; width: 100%; }
   .dialog-body, .dialog-body:has(.review-columns) { overflow: auto; max-height: none; min-height: 0; }
@@ -378,7 +395,6 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .review-comments { border-right: 0; border-bottom: 1px solid var(--line); }
   .review-comments, .review-decision { padding: 14px; overflow: visible; }
   .dialog-foot .button { flex: 1; }
-  .sheet-wrap { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
