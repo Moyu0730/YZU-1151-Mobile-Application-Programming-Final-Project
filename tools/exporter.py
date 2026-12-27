@@ -125,6 +125,8 @@ def _add_paragraph(
     paragraph.paragraph_format.left_indent = left_indent
     paragraph.paragraph_format.first_line_indent = first_line_indent
     paragraph.paragraph_format.keep_with_next = keep_with_next
+    if style != "Normal":  # the template hyphenates the text; a title or heading keeps its words whole
+        paragraph._p.get_or_add_pPr().insert_element_before(OxmlElement("w:suppressAutoHyphens"), "w:spacing")
     if text:
         if parse_italics:
             _add_markdown_text(paragraph, text, bold=bold, size=size)

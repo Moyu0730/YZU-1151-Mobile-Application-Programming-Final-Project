@@ -109,7 +109,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.title == "Study of Clouds"
                 return SimpleNamespace(text=f"Outline {feedback}".strip())
             if self.name == "abstract":
-                return SimpleNamespace(text="abstract\n\nin two paragraphs")
+                return SimpleNamespace(text="*abstract*\n\nin **two** paragraphs")
             assert paper.outline == ("Outline Add a survey" if revise else "Outline")
             if self.name in SECTIONS:
                 return SimpleNamespace(text=f"{self.name} {feedback}".strip())

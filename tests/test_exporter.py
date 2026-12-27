@@ -314,3 +314,10 @@ def test_files_are_named_after_the_topic(paper: Paper, tmp_path: Path) -> None:
     first, second = export_paper(paper, str(tmp_path / "out")), export_paper(paper, str(tmp_path / "out"))
     assert [Path(path).name for path in first] == [f"{paper.topic}.docx", f"{paper.topic}.pdf"]
     assert [Path(path).name for path in second] == [f"{paper.topic} (2).docx", f"{paper.topic} (2).pdf"]
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_title_and_headings_are_not_hyphenated(paper: Paper, tmp_path: Path) -> None:
+    for item in Document(export_paper(paper, str(tmp_path / "out"))[0]).paragraphs:
+        kept_whole = item._p.pPr is not None and item._p.pPr.find(qn("w:suppressAutoHyphens")) is not None
+        assert kept_whole == (item.style is not None and item.style.name in ("Title", "Heading 1"))

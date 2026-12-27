@@ -3,6 +3,7 @@
 import asyncio
 import contextvars
 import json
+import re
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from typing import Any, cast
@@ -95,7 +96,8 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     if feedback:
         prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
     response = await agent.run(prompt)
-    text = str(response.text).strip()
+    # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
+    text = re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", str(response.text).strip())
     if section == "abstract":  # printed as one paragraph
         text = " ".join(text.split())
     return title_case(text) if section == "title" else text
