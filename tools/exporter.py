@@ -1,6 +1,7 @@
 """Export a checked paper to Word and PDF, following the two-column Paper Format in the README."""
 
 import contextlib
+import logging
 import re
 import shutil
 import subprocess
@@ -31,8 +32,11 @@ from core.paper import (
     place_after,
     table_label,
 )
+from tools import word_layout
 from tools.checker import check_paper
 from tools.citation import format_reference, sort_references
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "templates" / "paper_template.docx"
@@ -339,8 +343,8 @@ def _populate_cell(cell: Any, text: str, column_index: int, *, is_header: bool =
 
 
 def _add_caption(document: Any, label: str, caption: str, **options: Any) -> None:
-    """Add "Figure 1. Caption" with the label in bold."""
-    paragraph = _add_paragraph(document, **options)
+    """Add a centered "Figure 1. Caption" with the label in bold."""
+    paragraph = _add_paragraph(document, align=WD_ALIGN_PARAGRAPH.CENTER, **options)
     _add_run(paragraph, f"{label}. ", bold=True, size=SMALL_SIZE)
     _add_run(paragraph, caption, size=SMALL_SIZE)
 
@@ -429,7 +433,12 @@ def build_document(paper: Paper) -> Any:
 
 
 def convert_to_pdf(docx_path: Path, pdf_path: Path) -> None:
-    """Convert with Microsoft Word (docx2pdf), or with LibreOffice when Word is not available."""
+    """Convert with Microsoft Word, which also fills the columns, or with LibreOffice when Word is not available."""
+    try:
+        word_layout.export_pdf(docx_path, pdf_path)
+        return
+    except Exception as error:  # no Word, or not on Windows: the paper is still complete, with some empty space
+        logger.warning("Columns not filled, Word layout failed: %s", error)
     # docx2pdf fails in many ways when Word is missing; any failure falls through to LibreOffice.
     with contextlib.suppress(Exception):
         from docx2pdf import convert

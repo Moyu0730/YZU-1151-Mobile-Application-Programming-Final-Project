@@ -328,7 +328,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 .column { min-width: 0; }
 .column > :first-child { margin-top: 0 !important; }  /* both columns start on the same line */
 .sheet .figure, .sheet .table { margin: 8pt 0; }
-.sheet .caption { font-size: 9pt; margin: 3pt 0; }
+.sheet .caption { font-size: 9pt; margin: 3pt 0; text-align: center; }
 .sheet figure img { display: block; width: 100%; height: auto; max-height: 90mm; object-fit: contain; }
 /* Tables: horizontal rules only, above and below the header and at the bottom. */
 .sheet table { width: 100%; border-collapse: collapse; font-size: 9pt; }

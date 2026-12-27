@@ -239,11 +239,13 @@ function splitParagraph(paragraph, limit) {
   const range = document.createRange();
   while (walker.nextNode()) {
     const node = walker.currentNode;
-    for (const { index } of node.data.matchAll(/\S+/g)) {
+    for (const { index, 0: word } of node.data.matchAll(/\S+/g)) {
       range.setStart(node, index);
-      range.setEnd(node, index + 1);
-      const { top, bottom } = range.getBoundingClientRect();
-      if (!lines.length || top > lines.at(-1).top + 5) lines.push({ node, index, top, bottom });
+      range.setEnd(node, index + word.length);
+      // A word hyphenated across two lines counts for the second one, so a cut there takes the whole word along.
+      for (const { top, bottom } of range.getClientRects()) {
+        if (!lines.length || top > lines.at(-1).top + 5) lines.push({ node, index, top, bottom });
+      }
     }
   }
   // Like Word, never leave a single line of a paragraph alone in a column.
@@ -258,14 +260,31 @@ function splitParagraph(paragraph, limit) {
   return rest;
 }
 
+// A figure or table that does not fit waits for the top of the next column, and the text after it fills this one.
+// tools/word_layout.py does the same in Word.
 function layOut(blocks, firstPage) {
   const columns = [...firstPage.querySelectorAll(".column")];
   let column = columns.shift();
+  const waiting = [];
+  const fits = (block) => bottomOf(block) <= bottomOf(column) + 0.5;
   const nextColumn = () => {
     if (!columns.length) columns.push(...newPage().querySelectorAll(".column"));
     column = columns.shift();
+    while (waiting.length) {
+      column.append(waiting[0]);
+      if (!fits(waiting[0]) && waiting[0].previousSibling) { waiting[0].remove(); break; }
+      waiting.shift();
+    }
   };
   const place = (block) => {
+    if (block.matches(".figure, .table")) {
+      if (!waiting.length) column.append(block);
+      if (waiting.length || (!fits(block) && block.previousSibling)) {  // later ones wait too: they stay in order
+        block.remove();
+        waiting.push(block);
+      }
+      return;
+    }
     column.append(block);
     const limit = bottomOf(column) + 0.5;
     if (bottomOf(block) <= limit) return;
@@ -282,6 +301,7 @@ function layOut(blocks, firstPage) {
     }
   };
   blocks.forEach(place);
+  while (waiting.length) nextColumn();
 }
 
 // Author line: "A", "A and B", "A, B, and C", each with an affiliation number when there are several affiliations.

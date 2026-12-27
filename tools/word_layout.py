@@ -1,0 +1,169 @@
+"""Lay the exported paper out with Microsoft Word: no empty space above a figure that starts a new column.
+
+Word moves a figure that does not fit to the next column and leaves the rest of the column empty. Journals fill
+that space with the text that follows, so the figure tops the next column in the middle of the text. Word cannot do
+that by itself: this module measures the lines Word laid out and moves the ones that fit in front of the figure.
+"""
+
+import importlib
+from pathlib import Path
+from typing import Any
+
+# Word constants (the generated ones need a type library cache on every machine).
+HORIZONTAL, VERTICAL, PAGE = 5, 6, 3  # wdHorizontal/VerticalPositionRelativeToPage, wdActiveEndPageNumber
+NO_ALERTS, PRINT_VIEW, PDF_FORMAT, DISCARD = 0, 3, 17, 0
+LINE_FACTOR = 1.15  # height of a single-spaced Times New Roman line in font sizes
+MIN_LINES = 2  # as Word's widow control: never one line of a paragraph alone
+MAX_MOVES = 60  # a paper needs about one per figure; ends the loop if Word never settles
+
+
+def lines_to_move(room: int, starts: list[tuple[int, bool]], total: int) -> int:
+    """How many lines of a paragraph go into `room` lines: all of them, or a part that ends between two words.
+
+    `starts` holds (offset, whether a word is hyphenated across the start) of the lines; both parts keep MIN_LINES.
+    """
+    if total <= room:
+        return total
+    count = min(room, total - MIN_LINES)
+    while count >= MIN_LINES and starts[count][1]:
+        count -= 1
+    return count if count >= MIN_LINES else 0
+
+
+class _Layout:
+    def __init__(self, document: Any) -> None:
+        self.document = document
+        page = document.PageSetup
+        self.middle = page.PageWidth / 2
+        self.bottom = page.PageHeight - page.BottomMargin
+        self.floats = self._find_floats()
+
+    def _find_floats(self) -> list[list[int]]:
+        """[start, end] of every figure (image, caption) and table (caption, grid, spacer), in reading order."""
+        floats = []
+        for shape in self.document.InlineShapes:
+            image = shape.Range.Paragraphs(1)
+            floats.append([image.Range.Start, image.Next().Range.End])
+        for table in self.document.Tables:
+            caption = table.Range.Paragraphs(1).Previous()
+            after = self.document.Range(table.Range.End, table.Range.End).Paragraphs(1)
+            floats.append([caption.Range.Start, after.Range.End])
+        return sorted(floats)
+
+    def place(self, offset: int) -> tuple[tuple[int, bool], float]:
+        """The (page, right column?) of a character and the top of its line in points."""
+        spot = self.document.Range(offset, offset)
+        return (spot.Information(PAGE), spot.Information(HORIZONTAL) > self.middle), spot.Information(VERTICAL)
+
+    def room_above(self, start: int) -> float:
+        """The empty height left in the previous column when the block at `start` begins a new one."""
+        last = self.document.Range(start - 1, start - 1).Paragraphs(1)
+        column, top = self.place(start - 1)
+        if self.place(start)[0] == column:
+            return 0
+        size = last.Range.Characters.Last.Font.Size
+        return float(self.bottom - top - size * LINE_FACTOR - last.SpaceAfter)
+
+    def lines(self, start: int, end: int, most: int) -> list[tuple[int, bool]]:
+        """The first `most` lines of a paragraph as (offset of the first word that is whole or new, hyphenated?)."""
+        lines: list[tuple[int, bool]] = []
+        seen: float | None = None  # a new line, column or page always changes the height
+        text = self.document.Range(start, end).Text
+        offset = 0
+        for word in text.split(" "):
+            if word.strip():
+                first, last = (
+                    self.document.Range(spot, spot).Information(VERTICAL)
+                    for spot in (start + offset, start + offset + len(word.rstrip()) - 1)
+                )
+                if first != seen:
+                    lines.append((start + offset, False))
+                if last != first:
+                    lines.append((start + offset, True))
+                seen = last
+            offset += len(word) + 1
+            if len(lines) > most:
+                break
+        return lines
+
+    def move(self, start: int, end: int, target: int) -> None:
+        """Move whole paragraphs in front of the block at `target`."""
+        length = end - start
+        self.document.Range(target, target).InsertParagraphBefore()  # keeps the block's own format out of the text
+        self.document.Range(target, target).FormattedText = self.document.Range(start + 1, end + 1).FormattedText
+        self.document.Range(target + length, target + length + 1).Delete()
+        self.document.Range(start + length, end + length).Delete()
+        for block in self.floats:
+            if target <= block[0] < start:
+                block[0] += length
+                block[1] += length
+
+    def split(self, offset: int) -> None:
+        """End a paragraph after the line before `offset`, still justified, and go on in a new one."""
+        # A line break justifies the line; the paragraph mark after it takes a line of its own, one point high.
+        self.document.Range(offset - 1, offset).Text = "\v\r"
+        self.document.Range(offset, offset + 1).Font.Size = 1
+        rest = self.document.Range(offset + 1, offset + 1).Paragraphs(1)
+        rest.FirstLineIndent = 0
+        rest.SpaceBefore = 0
+        for block in self.floats:
+            if block[0] >= offset:
+                block[0] += 1
+                block[1] += 1
+
+    def fill(self, index: int) -> bool:
+        """Move the text that fits in the empty space before a float; return whether something moved."""
+        start, end = self.floats[index]
+        room = self.room_above(start)
+        for block in self.floats[index + 1 :]:  # floats in a row move together
+            if block[0] == end:
+                end = block[1]
+        if end >= self.document.Content.End - 1:
+            return False
+        text = self.document.Range(end, end).Paragraphs(1)
+        first = text.Range.Start
+        room -= 1.5  # the paragraph mark after a split
+        if text.KeepWithNext:  # a heading moves together with the first lines of its section
+            room -= text.SpaceBefore + text.Range.Characters.First.Font.Size * LINE_FACTOR + text.SpaceAfter
+            text = text.Next()
+        following = text.Range
+        lines = int(room / (following.Characters.First.Font.Size * LINE_FACTOR))
+        if lines < MIN_LINES:
+            return False
+        starts = self.lines(following.Start, following.End - 1, lines + MIN_LINES)
+        count = lines_to_move(lines, starts, len(starts))
+        if not count:
+            return False
+        stop = following.End
+        if count < len(starts):
+            stop = starts[count][0] + 1
+            self.split(starts[count][0])
+        self.move(first, stop, start)
+        return True
+
+    def fill_columns(self) -> None:
+        moves = 0
+        for index in range(len(self.floats)):
+            while moves < MAX_MOVES and self.fill(index):
+                moves += 1
+
+
+def export_pdf(docx_path: Path, pdf_path: Path) -> None:
+    """Fill the columns of the Word file, save it and export the PDF; raise when Word is not available."""
+    com, client = importlib.import_module("pythoncom"), importlib.import_module("win32com.client")
+    com.CoInitialize()  # the export runs in a worker thread
+    try:
+        word = client.DispatchEx("Word.Application")  # a Word of its own, never the one the user works in
+        try:
+            word.Visible, word.DisplayAlerts = False, NO_ALERTS
+            document = word.Documents.Open(str(docx_path.resolve()), AddToRecentFiles=False)
+            document.ActiveWindow.View.Type = PRINT_VIEW
+            document.Repaginate()
+            _Layout(document).fill_columns()
+            document.Save()
+            document.ExportAsFixedFormat(str(pdf_path.resolve()), PDF_FORMAT)
+            document.Close(DISCARD)
+        finally:
+            word.Quit(DISCARD)
+    finally:
+        com.CoUninitialize()

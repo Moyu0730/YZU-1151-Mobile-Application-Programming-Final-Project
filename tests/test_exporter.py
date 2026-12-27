@@ -25,7 +25,7 @@ from core.paper import (
     keywords_line,
     table_label,
 )
-from tools import exporter
+from tools import exporter, word_layout
 from tools.exporter import build_document, export_paper
 
 
@@ -75,6 +75,10 @@ def paper(tmp_path: Path) -> Paper:
             Reference(["Abe Alpha"], 2023, "First", "Journal of Imaginary Results", 1, 1, "1-10"),
         ],
     )
+
+
+def no_word(*_: object) -> None:
+    raise RuntimeError("no Word")
 
 
 @pytest.fixture
@@ -254,6 +258,7 @@ def test_pdf_falls_back_to_soffice_when_word_fails(tmp_path: Path, monkeypatch: 
         calls.append(command)
         (tmp_path / "a.pdf").write_bytes(b"%PDF")
 
+    monkeypatch.setattr(word_layout, "export_pdf", no_word)
     monkeypatch.setattr("docx2pdf.convert", lambda *args: (_ for _ in ()).throw(RuntimeError("no Word")))
     monkeypatch.setattr(shutil, "which", lambda name: "soffice")
     monkeypatch.setattr(subprocess, "run", fake_run)
@@ -262,6 +267,7 @@ def test_pdf_falls_back_to_soffice_when_word_fails(tmp_path: Path, monkeypatch: 
 
 
 def test_pdf_raises_when_no_converter_exists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(word_layout, "export_pdf", no_word)
     monkeypatch.setattr("docx2pdf.convert", lambda *args: (_ for _ in ()).throw(RuntimeError("no Word")))
     monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(RuntimeError, match="Word or LibreOffice"):
