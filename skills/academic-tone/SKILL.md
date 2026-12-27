@@ -43,7 +43,8 @@ The README "Paper Format" section fixes layout, statistics, and citations. It do
 
 ## 4. Numbers and statistics in prose
 
-- Follow the README "Paper Format" statistics rules: symbols in italics (`p`, `t`, `F`, `M`, `SD`, `n`); no leading zero for values that cannot exceed 1 (`p < .05`, `p = .003`); exact p values to two or three decimals.
+- Follow the README "Paper Format" statistics rules: symbols in italics (`p`, `t`, `F`, `M`, `SD`, `n`); no leading zero for values that cannot exceed 1 (`p<.05`, `p=.003`); no spaces around the signs (`M=5.21`); exact p values to two or three decimals.
+- Give a calculation as an equation on a line of its own, `$$S=100*a/b$$`, never only in words, and define its symbols (`$S$`) after it. The notation is in the README "Paper Format".
 - Report numbers with their units and the sample they describe. Do not report a bare number ("scores improved") when the size of the change matters ("scores improved by 12 points").
 - Use numerals for 10 and above and for any number with a unit, a decimal, or a statistic; write out whole numbers below 10 in prose; always write out a number at the start of a sentence. This is standard APA 7th number style; the README does not fix it, so this rule comes from APA 7th.
 

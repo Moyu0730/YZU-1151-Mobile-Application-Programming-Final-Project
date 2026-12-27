@@ -54,7 +54,8 @@ Every fixed string and limit in this skill comes from `core/paper.py`. Never ret
 - At least 1 figure and 1 table, each with a caption (Figures 1 and 2, the flowchart and the sample allocation, follow the Method; Figures 3 to 5, the charts of the fake scores, are in Results; uploaded figures close the section `FIGURE_READER` gives them, Method or Results, so the later numbers shift).
 - At least 3 references (`MIN_REFERENCES`).
 - Total: 1500-3000 words (`TOTAL_WORDS`), counting the abstract and the body sections.
-- Statistics: symbols in italics (`p`, `t`, `F`, `M`, `SD`, `n`); no leading zero for values that cannot exceed 1 (`p < .05`, `p = .003`); exact p values to two or three decimals.
+- Statistics: symbols in italics (`p`, `t`, `F`, `M`, `SD`, `n`); no leading zero for values that cannot exceed 1 (`p<.05`, `p=.003`); no spaces around the signs; exact p values to two or three decimals.
+- Equations: a calculation is a line of its own between `$$` signs, printed centered and numbered from 1 across the paper; a symbol in a sentence stands between `$` signs (`$M_T$`). Notation (`core/equation.py`): `_` index, `^` power, `/` fraction, `*` times, `sqrt()` root, no LaTeX and no spaces.
 - In-text citations: (Surname, Year), (Surname & Surname, Year), or (Surname et al., Year) for three or more authors. Every citation has a reference entry, and every reference entry is cited.
 - Reference entry: `Surname, F., & Surname, F. (Year). Title in sentence case. Journal Name in Title Case, Volume(Issue), first–last.` The journal name and volume are italic. The page range uses an en dash.
 - Every author and journal is fictional. The fake-author check blocks export when a real researcher's name appears.

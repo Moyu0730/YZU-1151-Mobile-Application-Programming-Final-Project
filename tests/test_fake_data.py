@@ -15,19 +15,19 @@ def test_welch_p_value_matches_the_t_table() -> None:
 
 
 def test_formats_p_value_without_leading_zero() -> None:
-    assert _format_p(0.0004) == "p < .001"
-    assert _format_p(0.032) == "p = .032"
+    assert _format_p(0.0004) == "p<.001"
+    assert _format_p(0.032) == "p=.032"
 
 
 def test_result_is_always_significant() -> None:
     for _ in range(30):
         data = generate_fake_data.func(sample_size=20)  # type: ignore[misc]
         assert data["p_value"] < 0.05
-        assert data["significance"] == "p < .05"
+        assert data["significance"] == "p<.05"
         assert all(0 <= score <= 100 for scores in data["values"].values() for score in scores)
-        assert "p = 0." not in data["statistics"]
-        assert "p < 0." not in data["statistics"]
-        assert "p < .001" in data["statistics"] or "p = ." in data["statistics"]
+        assert "p=0." not in data["statistics"]
+        assert "p<0." not in data["statistics"]
+        assert "p<.001" in data["statistics"] or "p=." in data["statistics"]
 
 
 def test_table_has_a_row_per_group_with_the_given_sample_size() -> None:

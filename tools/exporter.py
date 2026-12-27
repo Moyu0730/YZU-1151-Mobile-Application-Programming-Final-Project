@@ -5,6 +5,7 @@ import logging
 import re
 import shutil
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from docx.shared import Cm, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
+from core import equation
 from core.paper import (
     BODY_SECTIONS,
     FIGURE_LABEL,
@@ -55,6 +57,7 @@ MAX_NAME_LENGTH = 120  # as the topic box; keeps the path within the limit of Wi
 MAX_FIGURE_HEIGHT = Cm(9)  # a figure that does not fit moves to the next column and leaves its height empty
 NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
+EQUATION_GAP = Pt(4)
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
 
 # APA sets statistical symbols in italics: a symbol, an optional (df), then a comparison sign. SD, SE, Cohen's d
@@ -93,8 +96,98 @@ def _add_markdown_text(paragraph: Paragraph, text: str, *, bold: bool = False, s
             _add_run(paragraph, part, bold=bold, italic=index % 2 == 1, size=size)
 
 
+def _symbol_runs(node: equation.Node, position: str = "") -> Iterator[tuple[str, bool, str]]:
+    """(text, italic?, "subscript", "superscript" or "") of an equation inside a sentence."""
+    kind, *parts = node
+    if kind in ("num", "name", "op"):
+        yield parts[0], kind == "name", position
+    elif kind == "script":
+        yield from _symbol_runs(parts[0], position)
+        for part, place in zip(parts[1:], ("subscript", "superscript"), strict=True):
+            if part:
+                yield from _symbol_runs(part, place)
+    elif kind == "row":
+        for part in parts:
+            yield from _symbol_runs(part, position)
+    elif kind == "frac":
+        for part, sign in zip(parts, ("", "/"), strict=True):
+            yield sign, False, position
+            yield from _symbol_runs(["paren", part] if part[0] == "row" else part, position)
+    else:
+        yield "(" if kind == "paren" else "\u221a(", False, position
+        yield from _symbol_runs(parts[0], position)
+        yield ")", False, position
+
+
+def _math(tag: str, *children: Any, **values: str) -> Any:
+    element = OxmlElement(f"m:{tag}")
+    for name, value in values.items():
+        element.set(qn(f"m:{name}"), value)
+    element.extend(children)
+    return element
+
+
+def _math_run(text: str, *, italic: bool = False) -> Any:
+    """Text of a Word equation in the font of the paper; as "normal text" it gets no space around the signs."""
+    font, size = OxmlElement("w:rFonts"), OxmlElement("w:sz")
+    for name in ("w:ascii", "w:hAnsi", "w:cs"):
+        font.set(qn(name), FONT_NAME)
+    size.set(qn("w:val"), str(int(FONT_SIZE.pt * 2)))
+    style = OxmlElement("w:rPr")
+    style.extend([font, *([OxmlElement("w:i")] if italic else []), size])
+    content = _math("t")
+    content.text = text
+    return _math("r", _math("rPr", _math("nor")), style, content)
+
+
+def _math_nodes(node: equation.Node) -> list[Any]:
+    kind, *parts = node
+    if kind in ("num", "name", "op"):
+        return [_math_run(parts[0], italic=kind == "name")]
+    if kind == "row":
+        return [element for part in parts for element in _math_nodes(part)]
+    if kind == "frac":
+        return [_math("f", _math("num", *_math_nodes(parts[0])), _math("den", *_math_nodes(parts[1])))]
+    if kind == "paren":
+        return [_math("d", _math("e", *_math_nodes(parts[0])))]
+    if kind == "sqrt":
+        hidden = _math("radPr", _math("degHide", val="1"))
+        return [_math("rad", hidden, _math("deg"), _math("e", *_math_nodes(parts[0])))]
+    base, below, above = parts
+    scripts = [_math(tag, *_math_nodes(part)) for tag, part in (("sub", below), ("sup", above)) if part]
+    tag = "sSubSup" if len(scripts) == 2 else "sSub" if below else "sSup"
+    return [_math(tag, _math("e", *_math_nodes(base)), *scripts)]
+
+
+def _add_equation(document: Any, text: str, number: int) -> None:
+    """Add a centered Word equation with its number at the right edge of the column."""
+    paragraph = _add_paragraph(document, space_before=EQUATION_GAP, space_after=EQUATION_GAP)
+    mark = _math("t")
+    mark.text = "#"  # Word sets what follows at the right edge
+    line = _math("e", *_math_nodes(equation.parse(text)), _math("r", mark), _math_run(f"({number})"))
+    array = _math("eqArr", _math("eqArrPr", _math("maxDist", val="1")), line)
+    paragraph._p.append(_math("oMathPara", _math("oMath", array)))
+
+
 def _add_stat_text(paragraph: Paragraph, text: str, *, size: Pt = FONT_SIZE) -> None:
-    """Add text to a paragraph with APA statistical symbols italicized."""
+    """Add text to a paragraph with its `$symbols$` set as such and APA statistical symbols italicized."""
+    position = 0
+    for match in equation.INLINE.finditer(text):
+        try:
+            node = equation.parse(match[1])
+        except ValueError:  # printed as it is
+            continue
+        _add_statistics(paragraph, text[position : match.start()], size)
+        for part, italic, place in _symbol_runs(node):
+            run = _add_run(paragraph, part, italic=italic, size=size)
+            if place:
+                setattr(run.font, place, True)
+        position = match.end()
+    _add_statistics(paragraph, text[position:], size)
+
+
+def _add_statistics(paragraph: Paragraph, text: str, size: Pt) -> None:
+    text = text.replace("$$", "")  # around an equation that cannot be read
     last = 0
     for match in STAT_SYMBOL.finditer(text):
         if match.start() > last:
@@ -386,19 +479,26 @@ def _add_figure(document: Any, number: int, figure: Figure) -> None:
 
 
 def _add_body(document: Any, paper: Paper, section: str) -> None:
-    """Add a section's justified paragraphs, each followed by the figures and tables it is the first to mention."""
+    """Add a section's justified paragraphs, each followed by the figures and tables it is the first to mention.
+
+    A line that holds only an equation is printed as one; the numbers run through the whole paper.
+    """
     lines = [line.strip() for line in getattr(paper, section).splitlines() if line.strip()]
     figures = [number for number, figure in enumerate(paper.figures, start=1) if figure.section == section]
     tables = list(range(1, len(paper.tables) + 1)) if section == "results" else []
     places = zip(lines, place_after(lines, FIGURE_LABEL, figures), place_after(lines, TABLE_LABEL, tables), strict=True)
-    for index, (line, figures_here, tables_here) in enumerate(places):
-        _add_paragraph(
-            document,
-            line,
-            align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-            first_line_indent=INDENT if index else INDENT_NONE,  # none after the heading
-            italicize_stats=True,
-        )
+    earlier = BODY_SECTIONS[: BODY_SECTIONS.index(section)] if section in BODY_SECTIONS else ()
+    equations = sum(bool(equation.display(line)) for name in earlier for line in getattr(paper, name).splitlines())
+    indent = INDENT_NONE  # none after the heading or an equation
+    for line, figures_here, tables_here in places:
+        if formula := equation.display(line):
+            equations += 1
+            _add_equation(document, formula, equations)
+        else:
+            _add_paragraph(
+                document, line, align=WD_ALIGN_PARAGRAPH.JUSTIFY, first_line_indent=indent, italicize_stats=True
+            )
+        indent = INDENT_NONE if formula else INDENT
         for number in tables_here:
             _add_table(document, number, paper.tables[number - 1])
         for number in figures_here:

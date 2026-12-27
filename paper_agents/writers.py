@@ -63,6 +63,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Write the Method section in English. Describe a plausible study design, "
             "measurements, participants or subjects, and procedures. "
             "Describe the steps given in the prompt in order. "
+            "Give every calculation as an equation in the notation the prompt explains. "
             + SERIOUS
             + "Return only the section text, no heading, no markdown."
         ),
@@ -75,7 +76,7 @@ WRITERS: dict[str, Agent[Any]] = {
             "Write the Results section in English. Report the statistics given in "
             "the prompt exactly, as plain text without markdown or Unicode italics "
             "(the exporter sets the italics), and p values without a leading zero "
-            "(p < .05). Refer to the table and figure labels given in the prompt. "
+            "(p<.05). Refer to the table and figure labels given in the prompt. "
             + SERIOUS
             + "Return only the section text, no heading, no markdown."
         ),

@@ -10,6 +10,7 @@ from typing import Any, cast
 
 from agent_framework import Content, Message, RunContext, step, workflow
 
+from core import equation
 from core.paper import Figure, Paper, Table, figure_label, table_label, title_case
 from core.progress import report
 from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, WRITERS
@@ -25,6 +26,18 @@ from workflows.writing_flow import writing_flow
 
 # With a 200-word abstract these add up to about 1950 words, inside TOTAL_WORDS (1500-3000).
 SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "results": 350, "conclusion": 250}
+
+
+EQUATION_NOTES = (
+    "\nPrint two equations, each on a line of its own between $$ signs, right after the sentence that introduces it. "
+    "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
+    "100. Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
+    "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
+    "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, brackets "
+    "to group, no LaTeX commands, no words and no spaces, such as $$S=100*(w_1*a/A+w_2*b/B)$$. Define every "
+    "symbol in the text after its equation, each between single $ signs, such as $M_T$. "
+    "Do not repeat a formula in words."
+)
 
 
 def figure_notes(paper: Paper, section: str) -> str:
@@ -50,7 +63,9 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     if section == "method" and paper.tables:
         rows = paper.tables[0].rows
         groups = " and ".join(row[0] for row in rows)
-        prompt += f"\nThe study compares two independent groups, {groups}, with n = {rows[0][1]} in each group."
+        prompt += f"\nThe study compares two independent groups, {groups}, with n={rows[0][1]} in each group."
+    if section == "method":
+        prompt += EQUATION_NOTES
     if section == "method" and paper.measure:
         prompt += f"\nThe outcome is the {paper.measure}: define how it is scored from the observations."
     if section == "method" and paper.method_steps:
@@ -92,12 +107,13 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
             "\nCite only the references of the paper, in APA form: "
             "(Surname, Year), (Surname & Surname, Year) or (Surname et al., Year)."
         )
+    prompt += "\nWrite statistics without spaces around the signs, such as M=5.21 and p<.001."
     prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
     if feedback:
         prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
     response = await agent.run(prompt)
     # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
-    text = re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", str(response.text).strip())
+    text = re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(str(response.text)))
     if section == "abstract":  # printed as one paragraph
         text = " ".join(text.split())
     return title_case(text) if section == "title" else text
@@ -136,6 +152,7 @@ async def fill_metadata(paper: Paper) -> Paper:
     agent = METADATA_WRITER
     prompt = (
         "Write the authors, keywords, references, measure and method steps of the paper as one JSON object."
+        "\nName no figure or table by its number in the method steps: the numbers are not final yet."
         f"\nPaper: {json.dumps(paper.to_dict())}"
     )
 
@@ -176,7 +193,9 @@ async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
     response = await agent.run(
         "Review the paper in English, as plain text without markdown (the page shows it as is). "
         "Its journals, authors and data are invented on purpose: judge it as if they were real "
-        "and never ask for real sources. Start with a short verdict on the first line, "
+        "and never ask for real sources. Lines between $$ signs are printed as numbered equations; "
+        "use no $ signs in your reply. "
+        "Start with a short verdict on the first line, "
         f"then give your comments on the following lines.\nPaper: {json.dumps(paper.to_dict())}"
     )
     verdict, _, comments = str(response.text).strip().partition("\n")

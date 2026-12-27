@@ -140,11 +140,144 @@ function statText(parent, text) {
   parent.append(text.slice(last));
 }
 
+// Equations: the same notation and tree as in core/equation.py.
+const EQUATION_TOKEN = /\s*(\d+(?:\.\d+)?%?|\.\d+|[A-Za-z\u0391-\u03c9]+|[-+*/=<>()^_,\u2212\u00d7\u00b7\u2264\u2265])/y;
+const EQUATION_SIGNS = "+-*=<>,\u2212\u00d7\u00b7\u2264\u2265";
+const PRINTED_SIGNS = { "*": "\u00d7", "-": "\u2212" };
+
+function parseEquation(text) {  // null when it cannot be read
+  const tokens = [];
+  const fail = () => { throw new SyntaxError("equation"); };
+  const bare = (node) => (node[0] === "paren" ? node[1] : node);
+  const isSign = (token) => token !== undefined && EQUATION_SIGNS.includes(token);
+  const row = () => {
+    const items = [];
+    while (tokens.length && tokens[0] !== ")") {
+      if (isSign(tokens[0])) {
+        const sign = tokens.shift();
+        items.push(["op", PRINTED_SIGNS[sign] ?? sign]);
+      } else if (tokens[0] === "/") {
+        tokens.shift();
+        if (!items.length || items.at(-1)[0] === "op") fail();
+        items.push(["frac", bare(items.pop()), bare(factor())]);
+      } else items.push(factor());
+    }
+    if (!items.length || items.at(-1)[0] === "op") fail();
+    return items.length === 1 ? items[0] : ["row", ...items];
+  };
+  const factor = () => {
+    const base = atom();
+    const scripts = {};
+    while (tokens[0] === "_" || tokens[0] === "^") {
+      const mark = tokens.shift();
+      if (scripts[mark]) fail();
+      scripts[mark] = bare(atom());
+    }
+    return scripts._ || scripts["^"] ? ["script", base, scripts._ ?? null, scripts["^"] ?? null] : base;
+  };
+  const atom = () => {
+    const token = tokens.shift();
+    if (token === undefined || isSign(token) || ")/^_".includes(token)) fail();
+    if (token === "(") {
+      const node = row();
+      if (tokens.shift() !== ")") fail();
+      return ["paren", node];
+    }
+    if (token === "sqrt" && tokens[0] === "(") return ["sqrt", bare(atom())];
+    return [/^[\d.]/.test(token) ? "num" : "name", token];
+  };
+  try {
+    text = text.trim();
+    for (let end = 0; end < text.length; end = EQUATION_TOKEN.lastIndex) {
+      EQUATION_TOKEN.lastIndex = end;
+      tokens.push((EQUATION_TOKEN.exec(text) ?? fail())[1]);
+    }
+    const node = row();
+    return tokens.length ? null : node;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
+// An equation on a line of its own, as MathML.
+function mathNode([kind, ...parts]) {
+  const make = (tag, ...children) => {
+    const node = document.createElementNS("http://www.w3.org/1998/Math/MathML", tag);
+    node.append(...children);
+    return node;
+  };
+  const sign = (text) => {
+    const node = make("mo", text);
+    node.setAttribute("lspace", "0");
+    node.setAttribute("rspace", "0");
+    return node;
+  };
+  if (kind === "num") return make("mn", parts[0]);
+  if (kind === "name") return make("mi", parts[0]);
+  if (kind === "op") return sign(parts[0]);
+  if (kind === "row") return make("mrow", ...parts.map(mathNode));
+  if (kind === "frac") return make("mfrac", ...parts.map(mathNode));
+  if (kind === "sqrt") return make("msqrt", mathNode(parts[0]));
+  if (kind === "paren") return make("mrow", sign("("), mathNode(parts[0]), sign(")"));
+  return make(parts[1] && parts[2] ? "msubsup" : parts[1] ? "msub" : "msup", ...parts.filter(Boolean).map(mathNode));
+}
+
+// An equation inside a sentence, as text with italic symbols and indices.
+function symbolNodes([kind, ...parts]) {
+  if (kind === "name") return [el("i", "", parts[0])];
+  if (kind === "num" || kind === "op") return [parts[0]];
+  if (kind === "row") return parts.flatMap(symbolNodes);
+  if (kind === "frac") {
+    const [top, bottom] = parts.map((part) => symbolNodes(part[0] === "row" ? ["paren", part] : part));
+    return [...top, "/", ...bottom];
+  }
+  if (kind !== "script") return [kind === "sqrt" ? "\u221a(" : "(", ...symbolNodes(parts[0]), ")"];
+  const nodes = symbolNodes(parts[0]);
+  ["sub", "sup"].forEach((tag, i) => {
+    if (!parts[i + 1]) return;
+    const script = el(tag);
+    script.append(...symbolNodes(parts[i + 1]));
+    nodes.push(script);
+  });
+  return nodes;
+}
+
+function richText(parent, text) {
+  let last = 0;
+  for (const match of text.matchAll(/(?<!\$)\$([^$\n]+)\$(?![\d$])/g)) {
+    const tree = parseEquation(match[1]);
+    if (!tree) continue;
+    statText(parent, text.slice(last, match.index).replaceAll("$$", ""));
+    parent.append(...symbolNodes(tree));
+    last = match.index + match[0].length;
+  }
+  statText(parent, text.slice(last).replaceAll("$$", ""));
+}
+
+function equationNode(line) {  // null unless the line is an equation that can be read
+  const text = line.trim().match(/^\$\$([^$]+)\$\$$/)?.[1];
+  const tree = text ? parseEquation(text) : null;
+  if (!tree) return null;
+  const node = el("div", "equation");  // index.css adds the number
+  const math = document.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
+  math.setAttribute("display", "block");
+  math.append(mathNode(tree));
+  node.append(math);
+  return node;
+}
+
 function paragraphs(parent, text, revised) {
   for (const chunk of text.split(/\n+/)) {
     if (!chunk.trim()) continue;
+    const equation = equationNode(chunk);
+    if (equation) {
+      equation.classList.toggle("revised", Boolean(revised));
+      parent.append(equation);
+      continue;
+    }
     const p = el("p", revised ? "revised" : "");
-    statText(p, chunk);
+    richText(p, chunk);
     parent.append(p);
   }
 }
@@ -165,7 +298,9 @@ function placeAfter(lines, label, waiting) {
   return lines.map((line, i) => {
     mentioned(line.textContent, label).forEach((n) => seen.add(n));
     let ready = waiting.findIndex((n) => !seen.has(n));
-    if (ready < 0 || i === lines.length - 1) ready = waiting.length;
+    if (ready < 0) ready = waiting.length;
+    if (line.matches(".equation") || lines[i + 1]?.matches(".equation")) ready = 0;  // never between it and its text
+    if (i === lines.length - 1) ready = waiting.length;
     return waiting.splice(0, ready);
   });
 }
@@ -244,7 +379,7 @@ function splitParagraph(paragraph, limit) {
       range.setEnd(node, index + word.length);
       // A word hyphenated across two lines counts for the second one, so a cut there takes the whole word along.
       for (const { top, bottom } of range.getClientRects()) {
-        if (!lines.length || top > lines.at(-1).top + 5) lines.push({ node, index, top, bottom });
+        if (!lines.length || top > lines.at(-1).top + 8) lines.push({ node, index, top, bottom });
       }
     }
   }
@@ -372,7 +507,7 @@ function renderPaper() {
     }
   }
   const blocks = [...text.children];
-  blocks.forEach((block, i) => { if (block.matches("p") && !blocks[i - 1].matches("h3")) block.classList.add("indent"); });
+  blocks.forEach((block, i) => { if (block.matches("p") && !blocks[i - 1].matches("h3, .equation")) block.classList.add("indent"); });
   layOut(blocks, sheet);
   applyZoom();
   $("#viewer").scrollTop = scrolled;  // a rewritten section must not throw the reader back to page 1

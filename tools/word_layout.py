@@ -64,6 +64,12 @@ class _Layout:
         size = last.Range.Characters.Last.Font.Size
         return float(self.bottom - top - size * LINE_FACTOR - last.SpaceAfter)
 
+    def equation_height(self, paragraph: Any) -> float:
+        """The height of an equation from its top to the top of the text below; 0 when a column ends in between."""
+        column, top = self.place(paragraph.Range.Start)
+        below, bottom = self.place(paragraph.Range.End)
+        return bottom - top if below == column else 0
+
     def lines(self, start: int, end: int, most: int) -> list[tuple[int, bool]]:
         """The first `most` lines of a paragraph as (offset of the first word that is whole or new, hyphenated?)."""
         lines: list[tuple[int, bool]] = []
@@ -127,6 +133,11 @@ class _Layout:
             room -= text.SpaceBefore + text.Range.Characters.First.Font.Size * LINE_FACTOR + text.SpaceAfter
             text = text.Next()
         following = text.Range
+        if following.OMaths.Count:  # an equation moves whole
+            if not 0 < self.equation_height(text) <= room:
+                return False
+            self.move(first, following.End, start)
+            return True
         lines = int(room / (following.Characters.First.Font.Size * LINE_FACTOR))
         if lines < MIN_LINES:
             return False

@@ -1,4 +1,4 @@
-"""Fabricate a two-group experiment whose result is always significant (p < .05)."""
+"""Fabricate a two-group experiment whose result is always significant (p<.05)."""
 
 import math
 import random
@@ -55,15 +55,15 @@ def welch_test(first: list[float], second: list[float]) -> tuple[float, float, f
 
 def _format_p(p_value: float) -> str:
     if p_value < 0.001:
-        return "p < .001"
-    return f"p = {f'{p_value:.3f}'.removeprefix('0')}"
+        return "p<.001"
+    return f"p={f'{p_value:.3f}'.removeprefix('0')}"
 
 
 @tool(
     name="generate_fake_data",
     description=(
         "Fabricate the results of a two-group experiment: a table (caption, headers, rows), every score "
-        "and a Welch t-test that is always significant at p < .05. All numbers are fictional."
+        "and a Welch t-test that is always significant at p<.05. All numbers are fictional."
     ),
 )
 def generate_fake_data(
@@ -93,7 +93,7 @@ def generate_fake_data(
         "headers": ["Group", "n", "Mean", "SD"],
         "rows": rows,
         "values": {control_name: control, treatment_name: treatment},  # every score, for the figures
-        "statistics": f"t({df:.1f}) = {t:.2f}, {_format_p(p)}, Cohen's d = {effect:.2f}",
-        "significance": "p < .05",
+        "statistics": f"t({df:.1f})={t:.2f}, {_format_p(p)}, Cohen's d={effect:.2f}",
+        "significance": "p<.05",
         "p_value": p,
     }

@@ -94,7 +94,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
                 assert " Write about " in prompt
-            assert ("two independent groups, Control and Treatment, with n = " in prompt) == (self.name == "method")
+            assert ("two independent groups, Control and Treatment, with n=" in prompt) == (self.name == "method")
+            assert ("exactly $$t=(M_T-M_C)/sqrt(" in prompt) == (self.name == "method")
             assert ("The outcome is the Cloud Growth Score: define" in prompt) == (self.name == "method")
             assert ("are of the Cloud Growth Score; name it" in prompt) == (self.name == "results")
             if self.name == "metadata":
@@ -109,12 +110,12 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert paper.title == "Study of Clouds"
                 return SimpleNamespace(text=f"Outline {feedback}".strip())
             if self.name == "abstract":
-                return SimpleNamespace(text="*abstract*\n\nin **two** paragraphs")
+                return SimpleNamespace(text="*abstract*\n\nin **two** paragraphs, p < .001")
             assert paper.outline == ("Outline Add a survey" if revise else "Outline")
             if self.name in SECTIONS:
                 return SimpleNamespace(text=f"{self.name} {feedback}".strip())
             assert paper.conclusion == "conclusion"
-            assert paper.abstract == "abstract in two paragraphs"
+            assert paper.abstract == "abstract in two paragraphs, p<.001"
             assert [item.authors for item in paper.references] == [["Blunderwick, A."], ["Snorbett, B."]]
             assert "plain text without markdown" in prompt
             assert "never ask for real sources" in prompt

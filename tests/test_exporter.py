@@ -294,6 +294,27 @@ def test_prints_a_figure_after_the_paragraph_that_mentions_it(paper: Paper, tmp_
     assert texts[start + 4].startswith("Table 1. ")
 
 
+@pytest.mark.usefixtures("fake_pdf")
+def test_prints_equations(paper: Paper, tmp_path: Path) -> None:
+    paper.method = "The score is\n$$S=100*(a-b)/sqrt(c_1^2)$$\nwhere $c_1^2$ is a square, M=5.\n$$a+$$\n" + paper.method
+    paper.results = f"$$t=a/b$$\n{paper.results}"
+    document = Document(export_paper(paper, str(tmp_path / "out"))[0])
+
+    maths = document.element.body.findall(f".//{qn('m:oMathPara')}")
+    assert ["".join(node.text for node in math.iter(qn("m:t"))) for math in maths] == [
+        "S=100\u00d7a\u2212bc12#(1)",
+        "t=ab#(2)",
+    ]
+    assert [len(list(maths[0].iter(qn(f"m:{tag}")))) for tag in ("f", "rad", "sSubSup")] == [1, 1, 1]
+    text = next(item for item in document.paragraphs if item.text.startswith("where"))
+    assert text.text == "where c12 is a square, M=5."
+    assert [run.text for run in text.runs if run.italic] == ["c", "M"]
+    assert [run.text for run in text.runs if run.font.subscript] == ["1"]
+    assert [run.text for run in text.runs if run.font.superscript] == ["2"]
+    assert text.paragraph_format.first_line_indent == 0
+    assert "a+" in [item.text for item in document.paragraphs]  # one that cannot be read stays as text
+
+
 def test_statistical_symbols_without_a_sign_are_italic() -> None:
     text = "Bars show one SD (n per group). Cohen\u2019s d was large, p \u2264 .05, the p value held; a lone d is text."
     assert [match.group() for match in exporter.STAT_SYMBOL.finditer(text)] == ["SD", "n", "d", "p", "p"]

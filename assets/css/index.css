@@ -319,6 +319,12 @@ textarea:focus, select:focus { border-color: var(--run); }
 .sheet h3 { font-size: 12pt; font-weight: 700; margin: 8pt 0 3pt; }
 .sheet p { margin: 0; text-align: justify; hyphens: auto; }
 .sheet .indent { text-indent: 4mm; }
+.sheet, .section-text { sub, sup { line-height: 0; } }
+#paper, .section-text { counter-reset: equation; }
+.equation { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 4pt 0; }
+.equation::after { counter-increment: equation; content: "(" counter(equation) ")"; justify-self: end; }
+.equation math { grid-column: 2; font-family: "Times New Roman", var(--serif); }
+.equation mi { font-style: italic; text-transform: none; }
 .sheet .continues { text-align-last: justify; }  /* its last line goes on in the next column */
 .front { border-bottom: 1px solid var(--ink); padding-bottom: 10pt; margin-bottom: 8pt; }
 .sheet .paper-authors { font-size: 11pt; font-weight: 700; text-align: left; margin-bottom: 3pt; }

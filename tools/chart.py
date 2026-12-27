@@ -80,7 +80,7 @@ def draw_chart(table: Table, out_dir: str = "output") -> Figure:
         draw_whisker(draw, center, y_of(mean - sd, y_max), y_of(mean + sd, y_max))
         draw.text((center, Y0 + 20), group, fill=BLACK, font=load_font(FONT_SIZE), anchor="mt")
     caption = f"{label} Scores of the {' and '.join(groups)} Groups"
-    facts = ", ".join(f"{group} {mean:.2f} (SD = {sd:.2f})" for group, mean, sd in zip(groups, means, sds, strict=True))
+    facts = ", ".join(f"{group} {mean:.2f} (SD={sd:.2f})" for group, mean, sd in zip(groups, means, sds, strict=True))
     description = f"Bars of the {label} per group with error bars of one SD: {facts}."
     return Figure(caption=caption, path=save(image, out_dir, "chart"), description=description)
 
@@ -162,7 +162,7 @@ def draw_allocation(table: Table, measure: str, out_dir: str = "output") -> Figu
         draw.rectangle([center - width / 2, top, center + width / 2, top + height], outline=BLACK, width=3)
         lines = wrap(text, draw, font, width).split("\n")
         for number, line in enumerate(lines):
-            parts = re.split(r"\b([Nn])(?= =|$)", line)  # every second part is a symbol, italic as in the text
+            parts = re.split(r"\b([Nn])(?==|$)", line)  # every second part is a symbol, italic as in the text
             fonts = [italic if index % 2 else font for index in range(len(parts))]
             widths = [draw.textlength(part, font=face) for part, face in zip(parts, fonts, strict=True)]
             x = center - sum(widths) / 2
@@ -172,12 +172,12 @@ def draw_allocation(table: Table, measure: str, out_dir: str = "output") -> Figu
                 x += part_width
 
     total = sum(int(row[1]) for row in table.rows)
-    draw_box(middle, 20, 480, f"Full sample (N = {total})")
+    draw_box(middle, 20, 480, f"Full sample (N={total})")
     slot = SIZE[0] / len(table.rows)
     for index, row in enumerate(table.rows):
         center = slot * (index + 0.5)
         draw_arrow(draw, (middle, 20 + height), (center, 196))
-        draw_box(center, 196, slot - 60, f"{row[0]} group (n = {row[1]})")
+        draw_box(center, 196, slot - 60, f"{row[0]} group (n={row[1]})")
         draw_arrow(draw, (center, 196 + height), (middle, 372))
     draw_box(middle, 372, 620, f"Groups compared on the {measure}")
     description = "How the whole sample splits into the groups, with n per group, and which score both are compared on."

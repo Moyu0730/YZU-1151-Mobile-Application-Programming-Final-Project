@@ -104,6 +104,8 @@ def test_figures_follow_the_paragraph_that_mentions_them() -> None:
     assert place_after(lines, "Figure", [3, 4, 5, 6, 7]) == [[], [3, 4], [], [5, 6], [7]]
     assert place_after(["Nothing named."], "Figure", [1, 2]) == [[1, 2]]
     assert place_after([], "Figure", [1]) == []
+    lines = ["Figure 1 leads to", "$$a=b$$", "where a is b.", "The end."]  # never between an equation and its text
+    assert place_after(lines, "Figure", [1]) == [[], [], [1], []]
 
 
 def test_web_preview_prints_the_same_strings() -> None:
