@@ -382,7 +382,8 @@ function referenceNode(r, number) {
 
 // Citations, "Figure 2", "Table 1" and "Equation (1)" link to their target, as links() in core/paper.py.
 const LISTED = "(\\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\\d+)*)";
-const LINKED = new RegExp(`\\[(\\d+)\\]|\\bEquation \\((\\d+)\\)|\\b${FIGURE_LABEL}s? ${LISTED}|\\b${TABLE_LABEL}s? ${LISTED}`, "g");
+const CITED = "\\[([1-9]\\d?(?:(?:, |\u2013)[1-9]\\d?)*)\\]";  // [0, 10] is an interval
+const LINKED = new RegExp(`${CITED}|\\bEquation \\((\\d+)\\)|\\b${FIGURE_LABEL}s? ${LISTED}|\\b${TABLE_LABEL}s? ${LISTED}`, "g");
 
 function addLinks(root) {
   root.querySelectorAll(".equation").forEach((node, i) => { node.id = `eq-${i + 1}`; });
@@ -393,7 +394,7 @@ function addLinks(root) {
       for (const match of node.data.matchAll(LINKED)) {
         const kind = ["ref", "eq", "fig", "tab"][match.slice(1).findIndex(Boolean)];
         // The first link takes the word in front of its number along.
-        for (const number of match[0].matchAll(/^\D*\d+[\])]?|\d+/g)) {
+        for (const number of match[0].matchAll(/^\D*\d+[\])]?|\d+\]?/g)) {
           const from = match.index + number.index;
           const id = `${kind}-${number[0].replace(/\D/g, "")}`;
           if (!root.querySelector(`#${id}`)) continue;

@@ -111,7 +111,7 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
         )
         prompt += (
             "\nCite only the references of the paper, in IEEE form: the number in square brackets before the "
-            "punctuation, such as [2] or [2], [5]. Never write a year with it; to name the authors, write "
+            "punctuation, such as [2] or [2, 5]. Never write a year with it; to name the authors, write "
             "Surname and Surname [2], or Surname et al. [2] for three or more. Use square brackets for nothing else."
             f"\n{listed}"
         )

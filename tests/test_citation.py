@@ -44,7 +44,14 @@ def test_tool_is_named_and_callable() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "numbers"), [("[4]", [4]), ("[1], [3]", [1, 3]), ("[1, 3]", [1, 3]), ("[2]\u2013[5]", [2, 3, 4, 5])]
+    ("text", "numbers"),
+    [
+        ("[4]", [4]),
+        ("[1], [3]", [1, 3]),
+        ("[1, 3]", [1, 3]),
+        ("[2]\u2013[5]", [2, 3, 4, 5]),
+        ("[1, 3\u20135]", [1, 3, 4, 5]),
+    ],
 )
 def test_reads_citations(text: str, numbers: list[int]) -> None:
     assert cited_numbers(text) == numbers
@@ -58,8 +65,8 @@ def test_numbers_references_by_first_citation() -> None:
         references=[make_reference(["Ann Lee"], year) for year in (2001, 2002, 2003, 2004, 2005)],
     )
     numbered = number_citations(paper)
-    assert numbered.introduction == "Naps matter [1]. Lee and Tan [2] agree [1]\u2013[2]."
-    assert numbered.related_work == "Others differ [1]\u2013[3]; see [2]\u2013[4], on a scale of [0, 10]."
+    assert numbered.introduction == "Naps matter [1]. Lee and Tan [2] agree [1, 2]."
+    assert numbered.related_work == "Others differ [1\u20133]; see [2\u20134], on a scale of [0, 10]."
     assert [item.year for item in numbered.references] == [2005, 2002, 2001, 2003], "the uncited one is left out"
     assert number_citations(numbered) == numbered
     assert paper.references[0].year == 2001, "the input stays as it is"

@@ -244,11 +244,11 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
 
 
 def test_a_link_takes_its_word_along() -> None:
-    text = "Figure 3, Figures 1 and 2, Table 1, Equation (2) [4]"
+    text = "Figure 3, Figures 1 and 2, Table 1, Equation (2) [4], [5, 7\u20139] of [0, 10]"
     found = [(text[start:end], name) for start, end, name in links(text)]
     assert found == [
         ("Figure 3", "fig_3"), ("Figures 1", "fig_1"), ("2", "fig_2"), ("Table 1", "tab_1"),
-        ("Equation (2)", "eq_2"), ("[4]", "ref_4"),
+        ("Equation (2)", "eq_2"), ("[4]", "ref_4"), ("[5", "ref_5"), ("7", "ref_7"), ("9]", "ref_9"),
     ]  # fmt: skip
 
 

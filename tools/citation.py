@@ -73,14 +73,15 @@ def cited_numbers(citation: str) -> list[int]:
 
 
 def _print_citation(numbers: list[int]) -> str:
-    """[1], [3] for single numbers, [1]-[2] or [1]-[3] for numbers in a row."""
+    """[1], [1, 2] or [1, 4]; three or more in a row are a range, [1-3]."""
     runs: list[list[int]] = []
     for number in sorted(set(numbers)):
         if runs and number == runs[-1][-1] + 1:
             runs[-1].append(number)
         else:
             runs.append([number])
-    return ", ".join(f"[{run[0]}]\u2013[{run[-1]}]" if len(run) > 1 else f"[{run[0]}]" for run in runs)
+    parts = [f"{run[0]}\u2013{run[-1]}" if len(run) > 2 else ", ".join(map(str, run)) for run in runs]
+    return f"[{', '.join(parts)}]"
 
 
 def number_citations(paper: Paper) -> Paper:

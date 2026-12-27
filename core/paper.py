@@ -120,6 +120,7 @@ def table_label(number: int) -> str:
     return f"{TABLE_LABEL} {number}"
 
 
+CITED = r"\[[1-9]\d?(?:(?:, |\u2013)[1-9]\d?)*\]"  # as number_citations prints them; [0, 10] is an interval
 LISTED = r"\b{label}s? (\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\d+)*)"  # "Figures 1, 2 and 4"
 
 
@@ -133,8 +134,12 @@ def mentioned(text: str, label: str) -> set[int]:
 
 
 def links(text: str) -> list[tuple[int, int, str]]:
-    """(start, end, target) of all that refers to a part of the paper: "Figure 2", or "Figures 1" and "3" in a list."""
-    found = [(*match.span(), f"ref_{match[1]}") for match in re.finditer(r"\[(\d+)\]", text)]
+    """(start, end, target) of all that refers to a part of the paper: "Figure 2"; in a list each number is a link."""
+    found = [
+        (match.start() + number.start(), match.start() + number.end(), f"ref_{number[1]}")
+        for match in re.finditer(CITED, text)
+        for number in re.finditer(r"\[?(\d+)\]?", match[0])
+    ]
     found += [(*match.span(), f"eq_{match[1]}") for match in re.finditer(r"\bEquation \((\d+)\)", text)]
     for label, name in ((FIGURE_LABEL, "fig"), (TABLE_LABEL, "tab")):
         for match in re.finditer(LISTED.format(label=label), text):
