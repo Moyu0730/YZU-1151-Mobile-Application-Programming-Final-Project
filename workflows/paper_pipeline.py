@@ -63,7 +63,7 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
 async def fill_metadata(paper: Paper) -> Paper:
     """Add the fake table, the metadata writer's fields, the Method flowchart (Figure 1) and the chart (Figure 2)."""
     fake_data = cast(Callable[..., dict[str, Any]], generate_fake_data.func)  # the plain function under @tool
-    data = fake_data(topic=paper.topic)
+    data = fake_data()
     table = Table(data["caption"], data["headers"], data["rows"])
     paper = Paper.from_dict({**paper.to_dict(), "tables": [asdict(table)], "statistics": data["statistics"]})
     agent = import_module("paper_agents").METADATA_WRITER

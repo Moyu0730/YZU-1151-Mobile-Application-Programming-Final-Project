@@ -109,6 +109,8 @@ def test_title_page_formats_authors_and_affiliations(paper: Paper, tmp_path: Pat
     assert paragraphs[0].text == paper.title
     assert paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.CENTER
     assert paragraphs[0].runs[0].bold is True
+    assert paragraphs[0].style is not None
+    assert not paragraphs[0].style.element.xpath(".//w:pBdr"), "APA has no rule under the title"
 
     author_line = paragraphs[1]
     assert author_line.alignment == WD_ALIGN_PARAGRAPH.CENTER

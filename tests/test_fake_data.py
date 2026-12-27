@@ -19,7 +19,7 @@ def test_formats_p_value_without_leading_zero() -> None:
 
 def test_result_is_always_significant() -> None:
     for _ in range(30):
-        data = generate_fake_data.func("cats", sample_size=20)  # type: ignore[misc]
+        data = generate_fake_data.func(sample_size=20)  # type: ignore[misc]
         assert data["p_value"] < 0.05
         assert data["significance"] == "p < .05"
         assert "p = 0." not in data["statistics"]
@@ -28,13 +28,13 @@ def test_result_is_always_significant() -> None:
 
 
 def test_table_has_a_row_per_group_with_the_given_sample_size() -> None:
-    data = generate_fake_data.func("cats", "Water", "Tea", 40)  # type: ignore[misc]
+    data = generate_fake_data.func("Water", "Tea", 40)  # type: ignore[misc]
     assert data["headers"] == ["Group", "n", "Mean", "SD"]
     assert [row[0] for row in data["rows"]] == ["Water", "Tea"]
     assert all(row[1] == "40" for row in data["rows"])
-    assert "cats" in data["caption"]
+    assert data["caption"] == "Descriptive Statistics of the Water and Tea Groups"
 
 
 def test_sample_size_is_clamped() -> None:
-    data = generate_fake_data.func("cats", sample_size=1)  # type: ignore[misc]
+    data = generate_fake_data.func(sample_size=1)  # type: ignore[misc]
     assert data["rows"][0][1] == "10"

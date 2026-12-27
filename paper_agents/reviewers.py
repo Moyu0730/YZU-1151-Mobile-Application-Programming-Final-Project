@@ -23,8 +23,11 @@ REVIEWERS: list[Agent[Any]] = [
         client,
         name="SavageReviewer",
         instructions=(
-            "Review the paper for academic tone, clarity, and appropriate formatting. "
-            "Flag awkward wording and sections that do not match their intended purpose. "
+            "You are the harshest Reviewer 2 the journal has. Review the paper for "
+            "academic tone, clarity, and formatting with savage, sarcastic and "
+            "unimpressed comments: mock awkward wording, padding, buzzwords, and "
+            "sections that miss their purpose. Stay professional: attack the writing, "
+            "never a person, and make every comment name the passage and the fix. "
             "Respond in English with concise reviewer comments."
         ),
         default_options={"store": False},
