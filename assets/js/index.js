@@ -51,8 +51,8 @@ let paper = null;  // latest Paper.to_dict() from the backend
 function log(message) {
   const item = el("li");
   item.append(el("time", "", new Date().toLocaleTimeString("en-GB")), message);
-  $("#log").append(item);
-  item.scrollIntoView({ block: "nearest" });
+  $("#log").prepend(item);  // newest first
+  $("#log").scrollTop = 0;
 }
 
 function setStage(stage, value) {
