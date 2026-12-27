@@ -571,7 +571,14 @@ function reviewPaper(reviews) {
 }
 
 async function answer(id, request) {
-  const decision = request.kind === "outline" ? await reviewOutline() : await reviewPaper(request.reviews ?? []);
+  const sections = request.kind === "outline" ? ["outline"] : REDO_SECTIONS;
+  let decision;
+  if (sections.every((section) => used(section) >= MAX_RETRY)) {  // approving is the only choice left, so do not ask
+    decision = { action: "approve" };
+    log("No send-backs left, approving automatically");
+  } else {
+    decision = request.kind === "outline" ? await reviewOutline() : await reviewPaper(request.reviews ?? []);
+  }
   lastSentBack = request.kind === "review" && decision.action === "redo" ? decision.section : null;
   log(decision.action === "approve" ? "Advisor: approved" : `Advisor: sent back ${LABELS[decision.section]}`);
   const response = await fetch(`${API}/${encodeURIComponent(id)}/responses`, {
