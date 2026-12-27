@@ -172,7 +172,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--pad); box-shadow: var(--shadow); }
 .panel h2 { font-size: 15px; margin: 0 0 12px; }
 .panel-head { display: flex; align-items: baseline; gap: 10px; }
-.fold { display: flex; align-items: center; gap: 6px; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.fold { display: flex; align-items: baseline; gap: 6px; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.fold .chevron { align-self: center; }  /* so the text, not the arrow, gives the baseline of the heading row */
 .fold:hover { background: var(--chip); }
 .fold[aria-expanded="true"] .chevron { transform: translateY(-2px) rotate(45deg); }
 /* A folded panel keeps its heading row, and Progress its bar. */
