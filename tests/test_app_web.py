@@ -54,7 +54,7 @@ def parse(body: str) -> list[tuple[str, dict[str, Any]]]:
 
 
 async def full_run(client: httpx.AsyncClient) -> tuple[list[tuple[str, dict[str, Any]]], str]:
-    files = {"figure": ("cat.png", b"\x89PNG", "image/png")}
+    files = [("figure", ("cat.png", b"\x89PNG", "image/png")), ("figure", ("dog.jpg", b"JPG", "image/jpeg"))]
     paper_id = (await client.post("/api/papers", data={"topic": "Cats"}, files=files)).json()["id"]
     listening = asyncio.create_task(client.get(f"/api/papers/{paper_id}/events"))
     run = app_web.runs[paper_id]
@@ -79,7 +79,8 @@ def test_full_run_streams_events_and_serves_files(backend: Path) -> None:
             assert events[1][1]["kind"] == "outline"
             download = await client.get(f"/api/papers/{paper_id}/download", params={"format": "pdf"})
             assert download.text == "pdf"
-        assert (backend / "output" / paper_id / "figure.png").read_bytes() == b"\x89PNG"
+        assert (backend / "output" / paper_id / "figure_1.png").read_bytes() == b"\x89PNG"
+        assert (backend / "output" / paper_id / "figure_2.jpg").read_bytes() == b"JPG"
 
     asyncio.run(scenario())
 
@@ -89,8 +90,12 @@ def test_rejects_bad_requests(backend: Path) -> None:
         transport = httpx.ASGITransport(app=app_web.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             assert (await client.post("/api/papers", data={"topic": "  "})).status_code == 422
-            text_file = {"figure": ("a.txt", b"hi", "text/plain")}
-            assert (await client.post("/api/papers", data={"topic": "x"}, files=text_file)).status_code == 415
+            image, text = ("figure", ("a.png", b"a", "image/png")), ("figure", ("a.txt", b"hi", "text/plain"))
+            large = ("figure", ("b.png", b"b" * (app_web.MAX_FIGURE_BYTES + 1), "image/png"))
+            for files, status in (([image, text], 415), ([image, large], 413), ([image] * 6, 422)):
+                answer = await client.post("/api/papers", data={"topic": "x"}, files=files)
+                assert answer.status_code == status
+            assert not list((backend / "output").glob("*/*")), "a refused upload leaves no files"
             assert (await client.get("/api/papers/nope/events")).status_code == 404
 
     asyncio.run(scenario())

@@ -3,6 +3,7 @@
 // API contract: README "Web UI and API Contract".
 const API = "/api/papers";
 const MAX_RETRY = 2;
+const MAX_FIGURES = 5;  // same as app_web.py
 const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction", related_work: "Related Work", method: "Method",
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
 const REVIEWERS = { strict: "Strict reviewer", savage: "Savage reviewer", off_topic: "Off-topic reviewer" };
@@ -88,6 +89,31 @@ function toast(message) {
   node.classList.add("show");
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove("show"), 3200);
+}
+
+// ---------- Uploads ----------
+const figures = [];  // the files to upload, in the order the paper prints them
+
+function renderUploads() {
+  document.querySelectorAll("#uploads img").forEach((image) => URL.revokeObjectURL(image.src));
+  $("#uploads").replaceChildren(...figures.map((file, i) => {
+    const item = el("li");
+    const image = el("img");
+    image.src = URL.createObjectURL(file);
+    image.alt = "";
+    const remove = el("button", "", "\u00d7");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove ${file.name}`);
+    remove.addEventListener("click", () => {
+      figures.splice(i, 1);
+      renderUploads();
+      $("#figure").focus();
+    });
+    const name = el("span", "", file.name);
+    name.title = file.name;
+    item.append(image, name, remove);
+    return item;
+  }));
 }
 
 // ---------- Paper preview ----------
@@ -406,8 +432,7 @@ $("#compose").addEventListener("submit", async (event) => {
   try {
     const form = new FormData();
     form.append("topic", topic);
-    const figure = $("#figure").files[0];
-    if (figure) form.append("figure", figure);
+    figures.forEach((file) => form.append("figure", file));
     const response = await fetch(API, { method: "POST", body: form });
     if (!response.ok) throw new Error(await failure(response, "Failed to create the paper"));
     currentId = (await response.json()).id;
@@ -443,8 +468,11 @@ for (const format of ["word", "pdf"]) {
 }
 
 $("#figure").addEventListener("change", (event) => {
-  const file = event.target.files[0];
-  $("#figure-name").textContent = file ? `Figure: ${file.name}` : "Add a figure (optional)";
+  const picked = [...event.target.files];
+  event.target.value = "";  // so the same file can be picked again after it was removed
+  if (figures.length + picked.length > MAX_FIGURES) toast(`At most ${MAX_FIGURES} figures can be uploaded`);
+  figures.push(...picked.slice(0, MAX_FIGURES - figures.length));
+  renderUploads();
 });
 
 // ---------- Control Panel ----------

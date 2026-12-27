@@ -10,6 +10,7 @@ from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
+from PIL import Image
 
 from core.paper import (
     HEADINGS,
@@ -220,6 +221,14 @@ def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Pat
     assert reference_paragraphs[0].paragraph_format.left_indent == pytest.approx(Cm(0.4), abs=1000)
     assert reference_paragraphs[0].paragraph_format.first_line_indent == pytest.approx(-Cm(0.4), abs=1000)
     assert any(run.italic and "Journal of Imaginary Results" in run.text for run in reference_paragraphs[0].runs)
+
+
+@pytest.mark.usefixtures("fake_pdf")
+def test_shrinks_a_tall_figure_to_fit_the_page(paper: Paper, tmp_path: Path) -> None:
+    Image.new("RGB", (100, 500)).save(paper.figures[0].path)
+    shape = Document(export_paper(paper, str(tmp_path / "out"))[0]).inline_shapes[0]
+    assert shape.height == Cm(12)
+    assert shape.width == pytest.approx(Cm(2.4), abs=1000), "the proportions are kept"
 
 
 @pytest.mark.usefixtures("fake_pdf")

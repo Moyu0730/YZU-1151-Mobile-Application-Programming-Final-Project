@@ -44,6 +44,7 @@ TEXT_COLOR = RGBColor(0, 0, 0)
 INDENT_NONE = Cm(0)
 INDENT = Cm(0.4)
 COLUMN_GAP = Cm(0.6)
+MAX_FIGURE_HEIGHT = Cm(12)  # a tall upload must not run off the page
 NO_SPACE = Pt(0)
 BLOCK_GAP = Pt(8)  # above and below headings, figures and tables
 DOCX_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif"}
@@ -369,8 +370,16 @@ def _add_figures_and_tables(document: Any, paper: Paper, section: str) -> None:
     for number, figure in enumerate(paper.figures, start=1):
         if figure.section != section:
             continue
-        image_paragraph = _add_paragraph(document, space_before=BLOCK_GAP, space_after=Pt(3), keep_with_next=True)
-        image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=column_width)
+        image_paragraph = _add_paragraph(
+            document,
+            align=WD_ALIGN_PARAGRAPH.CENTER,
+            space_before=BLOCK_GAP,
+            space_after=Pt(3),
+            keep_with_next=True,
+        )
+        picture = image_paragraph.add_run().add_picture(str(_figure_file(figure.path)), width=column_width)
+        if picture.height > MAX_FIGURE_HEIGHT:
+            picture.width, picture.height = picture.width * MAX_FIGURE_HEIGHT // picture.height, MAX_FIGURE_HEIGHT
         _add_caption(document, figure_label(number), figure.caption, space_after=BLOCK_GAP)
     for number, table in enumerate(paper.tables, start=1):
         if section == "results":

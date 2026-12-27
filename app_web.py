@@ -24,6 +24,7 @@ OUTPUT = ROOT / "output"
 PIPELINE_NAME = "paper_pipeline"
 MAX_TOPIC_LENGTH = 120  # same as the topic box in index.html
 MAX_FIGURE_BYTES = 10 * 1024 * 1024
+MAX_FIGURES = 5  # same as assets/js/index.js
 FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 
 
@@ -109,7 +110,7 @@ async def index() -> FileResponse:
 
 @app.post("/api/papers")
 async def create_paper(
-    topic: Annotated[str, Form()], figure: Annotated[UploadFile | None, File()] = None
+    topic: Annotated[str, Form()], figure: Annotated[list[UploadFile] | None, File()] = None
 ) -> dict[str, str]:
     topic = topic.strip()
     if not topic or len(topic) > MAX_TOPIC_LENGTH:
@@ -121,15 +122,20 @@ async def create_paper(
 
     paper_id = uuid.uuid4().hex
     paper = Paper(topic=topic)
-    if figure is not None and figure.filename:
-        suffix = FIGURE_SUFFIXES.get(figure.content_type or "")
+    uploads = [upload for upload in figure or [] if upload.filename]
+    if len(uploads) > MAX_FIGURES:
+        raise HTTPException(422, f"At most {MAX_FIGURES} figures can be uploaded")
+    images: dict[Path, bytes] = {}  # written only after every figure is accepted
+    for number, upload in enumerate(uploads, start=1):
+        suffix = FIGURE_SUFFIXES.get(upload.content_type or "")
         if suffix is None:
-            raise HTTPException(415, "The figure must be a PNG, JPEG, GIF or WebP image")
-        data = await figure.read(MAX_FIGURE_BYTES + 1)
+            raise HTTPException(415, f"{upload.filename} must be a PNG, JPEG, GIF or WebP image")
+        data = await upload.read(MAX_FIGURE_BYTES + 1)
         if len(data) > MAX_FIGURE_BYTES:
-            raise HTTPException(413, "The figure must be at most 10 MB")
-        path = OUTPUT / paper_id / f"figure{suffix}"
-        path.parent.mkdir(parents=True)
+            raise HTTPException(413, f"{upload.filename} must be at most 10 MB")
+        images[OUTPUT / paper_id / f"figure_{number}{suffix}"] = data
+    for path, data in images.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         paper.figures.append(Figure(caption="", path=path.relative_to(ROOT).as_posix()))
 

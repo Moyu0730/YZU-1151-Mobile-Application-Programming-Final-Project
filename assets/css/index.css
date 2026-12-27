@@ -192,6 +192,13 @@ textarea:focus, select:focus { border-color: var(--run); }
           color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-sm); cursor: pointer; }
 .upload:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .upload:has(:focus-visible) { outline: 2px solid var(--run); outline-offset: 2px; }
+.uploads { list-style: none; margin: -6px 0 14px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.uploads:empty { display: none; }
+.uploads li { min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.uploads img { flex: none; width: 36px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+.uploads span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uploads button { margin-left: auto; flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.uploads button:hover { background: var(--bad-soft); color: var(--bad); }
 .upload span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .button { border: 0; border-radius: var(--radius-sm); padding: 9px 16px; font-weight: 600; cursor: pointer; }
 .button-primary { background: var(--accent); color: var(--accent-ink); width: 100%; padding: 11px; font-size: 15px; }
@@ -289,7 +296,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 .columns + .columns { margin-top: 8pt; }
 .sheet .figure, .sheet .table { margin: 8pt 0; break-inside: avoid; }
 .sheet .caption { font-size: 9pt; margin: 3pt 0; }
-.sheet figure img { display: block; width: 100%; height: auto; }
+.sheet figure img { display: block; width: 100%; height: auto; max-height: 120mm; object-fit: contain; }
 /* Tables: horizontal rules only, above and below the header and at the bottom. */
 .sheet table { width: 100%; border-collapse: collapse; font-size: 9pt; }
 .sheet th, .sheet td { padding: 1pt 4pt; text-align: center; font-weight: 400; }
