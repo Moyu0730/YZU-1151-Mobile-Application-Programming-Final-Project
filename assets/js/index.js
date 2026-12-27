@@ -9,14 +9,15 @@ const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction
 const REVIEWERS = { strict: "Strict reviewer", savage: "Savage reviewer", off_topic: "Off-topic reviewer" };
 // One-click feedback. None of it asks for new numbers or sources: the checker and the fake data fix those.
 const CAPITALS = "Write it all in capital letters";  // done without a writer, see write_section in paper_pipeline.py
+const PLAYFUL = ["Talk like a pirate", "Put a cat in every paragraph", "Write it like a heated argument", CAPITALS];
 const SUGGESTIONS = {
   outline: ["Make it even more absurd", "Sharpen the research question", "Add a surprising hypothesis", "Give every section clearer points"],
-  introduction: ["Open with a stronger hook", "State the research question earlier", "Explain why the topic matters", "Cut the repetition", CAPITALS],
-  related_work: ["Compare the studies with each other", "Make the research gap clearer", "Group the studies by theme", "Cut the repetition", CAPITALS],
-  method: ["Explain how the score is calculated", "Describe the sample in more detail", "Explain how bias was controlled", "Make the steps easier to follow", CAPITALS],
-  results: ["Lead with the main finding", "Explain the effect size in plain words", "Say what each figure shows", "Do not repeat the table in prose", CAPITALS],
-  abstract: ["Make the main finding stand out", "Use shorter sentences", "End with a clearer takeaway", "Remove unneeded background", CAPITALS],
-  conclusion: ["Discuss the limitations honestly", "Suggest bolder future studies", "End on a memorable line", "Do not repeat the results", CAPITALS],
+  introduction: ["Open with a stronger hook", "State the research question earlier", "Explain why the topic matters", "Cut the repetition", ...PLAYFUL],
+  related_work: ["Compare the studies with each other", "Make the research gap clearer", "Group the studies by theme", "Cut the repetition", ...PLAYFUL],
+  method: ["Explain how the score is calculated", "Describe the sample in more detail", "Explain how bias was controlled", "Make the steps easier to follow", ...PLAYFUL],
+  results: ["Lead with the main finding", "Explain the effect size in plain words", "Say what each figure shows", "Do not repeat the table in prose", ...PLAYFUL],
+  abstract: ["Make the main finding stand out", "Use shorter sentences", "End with a clearer takeaway", "Remove unneeded background", ...PLAYFUL],
+  conclusion: ["Discuss the limitations honestly", "Suggest bolder future studies", "End on a memorable line", "Do not repeat the results", ...PLAYFUL],
 };
 const REDO_SECTIONS = ["introduction", "related_work", "method", "results", "abstract", "conclusion"];
 
@@ -796,9 +797,23 @@ function reviewOutline() {
   ]);
 }
 
-function reviewCard({ reviewer, verdict, text }) {
+let lastScores = {};  // reviewer -> score in the latest round
+
+// "Average score 5.3 / 10 (was 4.0)"; empty when no reviewer gave a score.
+function averageScore(scores, before) {
+  const mean = (all) => (Object.values(all).reduce((sum, score) => sum + score, 0) / Object.keys(all).length).toFixed(1);
+  if (!Object.keys(scores).length) return "";
+  return `Average score ${mean(scores)} / 10${Object.keys(before).length ? ` (was ${mean(before)})` : ""}`;
+}
+
+function reviewCard({ reviewer, score, verdict, text }, before) {
   const card = el("article", "review-card");
-  card.append(el("h3", "", REVIEWERS[reviewer] ?? reviewer));
+  const head = el("h3", "", REVIEWERS[reviewer] ?? reviewer);
+  if (score) {
+    const change = before ? score - before : 0;
+    head.append(el("span", "score", `${score} / 10${change ? ` (${change > 0 ? "+" : "\u2212"}${Math.abs(change)})` : ""}`));
+  }
+  card.append(head);
   if (verdict) card.append(el("p", "verdict", verdict));
   card.append(el("p", "", text));
   const use = el("button", "button button-ghost", "Add to feedback");
@@ -837,9 +852,9 @@ function sectionPicker(onPick) {
   return wrap;
 }
 
-function reviewPaper(reviews) {
+function reviewPaper(reviews, before) {
   const comments = el("section", "review-comments");
-  comments.append(...reviews.map(reviewCard));
+  comments.append(...reviews.map((review) => reviewCard(review, before[review.reviewer])));
   const decision = el("section", "review-decision");
   const feedback = feedbackField("Pick a section to see suggestions, or write your own");
   let picked = null;
@@ -854,7 +869,7 @@ function reviewPaper(reviews) {
   columns.append(comments, decision);
   const note = lastSentBack ? `${LABELS[lastSentBack]} was rewritten. These comments are about the new version.`
                             : "Approve the paper, or send one section back.";
-  return ask("Review the paper", note, [columns], [
+  return ask("Review the paper", [averageScore(lastScores, before), note].filter(Boolean).join(". "), [columns], [
     { label: `Send back a section (${sendBacksLeft()} left)`, cls: "button-warn", disabled: true,
       value: () => ({ action: "redo", section: picked, feedback: $("#advisor-feedback").value }) },
     { label: "Approve and export", cls: "button-ok", value: () => ({ action: "approve" }) },
@@ -863,11 +878,18 @@ function reviewPaper(reviews) {
 
 async function answer(id, request) {
   let decision;
+  const reviews = request.reviews ?? [];
+  const before = lastScores;
+  if (request.kind === "review") {
+    lastScores = Object.fromEntries(reviews.filter((r) => r.score).map((r) => [r.reviewer, r.score]));
+    const average = averageScore(lastScores, before);
+    if (average) log(average);  // also seen when no send-backs are left and the dialog stays closed
+  }
   if (sendBacksLeft() <= 0) {  // approving is the only choice left, so do not ask
     decision = { action: "approve" };
     log("No send-backs left, approving automatically");
   } else {
-    decision = request.kind === "outline" ? await reviewOutline() : await reviewPaper(request.reviews ?? []);
+    decision = request.kind === "outline" ? await reviewOutline() : await reviewPaper(reviews, before);
   }
   lastSentBack = request.kind === "review" && decision.action === "redo" ? decision.section : null;
   log(decision.action === "approve" ? "Advisor: approved" : `Advisor: sent back ${LABELS[decision.section]}`);
@@ -899,6 +921,8 @@ function listen(id) {
 
 function reset() {
   paper = null;
+  lastScores = {};
+  markOpen(null);
   document.querySelectorAll(".stage").forEach((s) => setStage(s.dataset.stage, "idle"));
   document.querySelectorAll(".agent").forEach((a) => delete a.dataset.state);
   updateOverall();
@@ -912,8 +936,62 @@ function reset() {
   $("#download-pdf").disabled = true;
 }
 
-let currentId = null;
+let currentUrl = null;  // of the paper in the preview; its files are at /download
 let currentName = null;  // the topic as a file name
+
+function offerDownloads(url, name) {
+  currentUrl = url;
+  currentName = name;
+  $("#download-word").disabled = false;
+  $("#download-pdf").disabled = false;
+}
+
+// ---------- History ----------
+const HISTORY = "/api/history";
+
+function markOpen(id) {
+  document.querySelectorAll("#history button").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
+}
+
+async function openPaper({ id, name, topic }) {
+  if ($("#generate").disabled) { toast("Wait until the new paper is finished"); return; }
+  const url = `${HISTORY}/${encodeURIComponent(id)}`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    showError(await failure(response, "The paper was not opened"));
+    loadHistory();
+    return;
+  }
+  paper = await response.json();
+  setFolded($(".preview-panel"), false);
+  renderPaper();
+  $("#viewer").scrollTop = 0;
+  renderChecks([]);
+  offerDownloads(url, name);
+  markOpen(id);
+  toast(`Opened "${topic}"`);
+}
+
+// The papers the output folder still holds, newest first.
+async function loadHistory() {
+  const response = await fetch(HISTORY).catch(() => null);
+  if (!response?.ok) return;  // the page also opens without the backend
+  const papers = await response.json();
+  $("#history-panel").hidden = !papers.length;
+  $("#history-count").textContent = `${papers.length} ${papers.length === 1 ? "paper" : "papers"}`;
+  $("#history").replaceChildren(...papers.map((item) => {
+    const button = el("button");
+    button.type = "button";
+    button.dataset.id = item.id;
+    const time = new Date(item.time * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    button.append(el("span", "history-title", item.title), el("small", "", `${item.topic} \u00b7 ${time}`));
+    button.addEventListener("click", () => openPaper(item).catch((error) => showError("The paper was not opened\nThe page gets no answer from the program.\nStart app_web.py again.", String(error))));
+    const row = el("li");
+    row.append(button);
+    return row;
+  }));
+}
+loadHistory();
 
 $("#compose").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -928,14 +1006,16 @@ $("#compose").addEventListener("submit", async (event) => {
   try {
     const form = new FormData();
     form.append("topic", topic);
+    form.append("absurdity", $("input[name=absurdity]:checked").value);
     figures.forEach((file) => form.append("figure", file));
     const response = await fetch(API, { method: "POST", body: form });
     if (!response.ok) throw new Error(await failure(response, "The paper was not started"));
-    ({ id: currentId, name: currentName } = await response.json());
+    const { id, name } = await response.json();
     log(`Topic received: "${topic}"`);
-    await listen(currentId);
-    $("#download-word").disabled = false;
-    $("#download-pdf").disabled = false;
+    await listen(id);
+    offerDownloads(`${API}/${encodeURIComponent(id)}`, name);
+    await loadHistory();
+    markOpen($("#history button")?.dataset.id);  // the newest one
     log("Done! The paper is ready to download");
     toast("Paper generated");
   } catch (error) {
@@ -999,7 +1079,7 @@ async function save(url, ext) {
 for (const format of ["word", "pdf"]) {
   $(`#download-${format}`).addEventListener("click", () => {
     const ext = format === "word" ? "docx" : "pdf";
-    save(`${API}/${encodeURIComponent(currentId)}/download?format=${ext}`, ext)
+    save(`${currentUrl}/download?format=${ext}`, ext)
       .catch((error) => { if (error.name !== "AbortError") showError(SAVE_FAILED, String(error)); });  // cancelled is fine
   });
 }

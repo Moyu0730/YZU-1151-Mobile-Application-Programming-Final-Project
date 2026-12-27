@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from app_web import Run, drive, find_pipeline
-from core.paper import BODY_SECTIONS, CAPITALS, SECTIONS, Figure, Paper
+from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, SECTIONS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
 READ = Figure("A Cloud in a Pot", "output/cloud.png", "method", "A cloud in a pot, the subject of the study.")
@@ -122,7 +122,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert paper.related_work == "Seen in [1] and [2]"
             assert "plain text without markdown" in prompt
             assert "never ask for real sources" in prompt
-            return SimpleNamespace(text=f"Revise\n{self.name} on {paper.method}")
+            return SimpleNamespace(text=f"Score: 6/10\nRevise\n{self.name} on {paper.method}")
 
     def check_paper(paper: Paper) -> list[str]:
         calls.append("checker")
@@ -174,7 +174,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 if kind == "review":
                     method = "method Explain the sample" if requests.count("review") == 2 else "method"
                     assert data["reviews"] == [
-                        {"reviewer": name, "verdict": "Revise", "text": f"{name} on {method}"} for name in names
+                        {"reviewer": name, "score": 6, "verdict": "Revise", "text": f"{name} on {method}"}
+                        for name in names
                     ]
                 if revise and requests.count(kind) == 1:
                     section, feedback = (
@@ -209,7 +210,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert backend.files == {"docx": "output/paper.docx", "pdf": "output/paper.pdf"}
             assert len(exported) == 1
             assert exported[0].retries == ({"outline": 1, "method": 1} if revise else {})
-            assert exported[0].reviews == {name: f"{name} on {exported[0].method}" for name in names}
+            assert exported[0].reviews == {name: f"Score: 6/10\n{name} on {exported[0].method}" for name in names}
 
     asyncio.run(run())
 
@@ -230,3 +231,27 @@ def test_capital_letters_need_no_writer(monkeypatch: pytest.MonkeyPatch) -> None
     text = asyncio.run(module.write_section("results", paper, f"Cut the repetition\n{CAPITALS}"))
     assert text == "SHORTER, p<.05"
     assert prompts[0].endswith("advisor feedback: Cut the repetition")
+    assert "Tone:" not in prompts[0]
+    paper.absurdity = "unhinged"
+    asyncio.run(module.write_section("results", paper))
+    assert f"Tone: {ABSURDITY['unhinged']}" in prompts[1]
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("Score: 7/10\nAccept.\nNice.\nVery.", (7, "Accept.", "Nice.\nVery.")),
+        ("**Score:** 10 / 10 - Accept.\nNice.", (10, "Accept.", "Nice.")),
+        ("Score: 6.5/10\nJust comments", (6, "", "Just comments")),
+        ("Score: 42/10\nAccept.\nNice.", (None, "Accept.", "Nice.")),
+        ("Reject.\nNo score here.", (None, "Reject.", "No score here.")),
+    ],
+)
+def test_reads_the_score(monkeypatch: pytest.MonkeyPatch, reply: str, expected: tuple[int | None, str, str]) -> None:
+    class Reviewer:
+        async def run(self, _: str) -> SimpleNamespace:
+            return SimpleNamespace(text=reply)
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "REVIEWERS", [Reviewer()])
+    assert asyncio.run(module.review_paper("strict", Paper(topic="Clouds"))) == expected

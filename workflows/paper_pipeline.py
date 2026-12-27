@@ -11,7 +11,7 @@ from typing import Any, cast
 from agent_framework import Content, Message, RunContext, step, workflow
 
 from core import equation
-from core.paper import CAPITALS, Figure, Paper, Table, figure_label, table_label, title_case
+from core.paper import ABSURDITY, CAPITALS, Figure, Paper, Table, figure_label, table_label, title_case
 from core.progress import report
 from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
@@ -38,6 +38,14 @@ EQUATION_NOTES = (
     "symbol in the text after its equation, each between single $ signs, such as $M_T$. "
     "Do not repeat a formula in words."
 )
+
+
+# What the checker and the exporter rely on, whatever the style of the text is.
+KEEP_FACTS = (
+    "Keep the length, the statistics, the equations, the citations and the figure and table labels exactly as asked, "
+    "and never name a real person."
+)
+SCORE = re.compile(r"\W*score\W*(\d{1,2})(?:\.\d+)?(?:\s*(?:/|out of)\s*10)?\W*", re.IGNORECASE)
 
 
 def figure_notes(paper: Paper, section: str) -> str:
@@ -121,6 +129,10 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
             f"\n{listed}"
         )
     prompt += "\nWrite statistics without spaces around the signs, such as M=5.21 and p<.001."
+    if tone := ABSURDITY[paper.absurdity]:
+        prompt += f"\nTone: {tone} {KEEP_FACTS}"
+    if feedback:
+        prompt += f"\nFollow the advisor feedback fully, also when it asks for a playful style. {KEEP_FACTS}"
     prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
     if feedback:
         prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
@@ -202,19 +214,26 @@ async def fill_metadata(paper: Paper) -> Paper:
     )
 
 
-async def review_paper(name: str, paper: Paper) -> tuple[str, str]:
-    """Map the team's ordered reviewer list to the names used by the web page."""
+async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
+    """Ask one reviewer of the team's ordered list; return the score (None when it gave none), verdict and comments."""
     agent = REVIEWERS[REVIEWER_NAMES.index(name)]
     response = await agent.run(
         "Review the paper in English, as plain text without markdown (the page shows it as is). "
         "Its journals, authors and data are invented on purpose: judge it as if they were real "
         "and never ask for real sources. Lines between $$ signs are printed as numbered equations; "
         "use no $ signs in your reply. Citations such as [2] count through its list of references. "
-        "Start with a short verdict on the first line, "
-        f"then give your comments on the following lines.\nPaper: {json.dumps(paper.to_dict())}"
+        "Write the score of the paper on the first line as Score: N/10, a whole number from 1 to 10, a short verdict "
+        "on the second line, and your comments on the following lines. When the paper holds reviews, they are about "
+        "the version before: score higher what got better and lower what got worse."
+        f"\nPaper: {json.dumps(paper.to_dict())}"
     )
-    verdict, _, comments = str(response.text).strip().partition("\n")
-    return (verdict, comments.strip()) if comments.strip() else ("", verdict)
+    text = str(response.text).strip()
+    score = None
+    if match := SCORE.match(text):
+        text = text[match.end() :]
+        score = int(match[1]) if 1 <= int(match[1]) <= 10 else None
+    verdict, _, comments = text.partition("\n")
+    return (score, verdict, comments.strip()) if comments.strip() else (score, "", verdict)
 
 
 @step

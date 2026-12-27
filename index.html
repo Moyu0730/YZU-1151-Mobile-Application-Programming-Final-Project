@@ -162,8 +162,24 @@
           <span id="figure-name">Add figures (optional, up to 5)</span>
         </label>
         <ul class="uploads" id="uploads" aria-label="Figures to upload"></ul>
+        <fieldset class="absurdity">
+          <legend>How absurd?</legend>
+          <div class="segmented">
+            <label title="A strange topic, a serious paper"><input type="radio" name="absurdity" value="deadpan" checked>Deadpan</label>
+            <label title="The study itself gets strange"><input type="radio" name="absurdity" value="odd">Odd</label>
+            <label title="Nobody keeps their composure"><input type="radio" name="absurdity" value="unhinged">Unhinged</label>
+          </div>
+        </fieldset>
         <button id="generate" class="button button-primary" type="submit">Generate</button>
       </form>
+    </section>
+
+    <section class="panel folded" id="history-panel" aria-labelledby="history-title" hidden>
+      <div class="panel-head">
+        <h2 id="history-title"><button class="fold" type="button" aria-expanded="false"><span class="chevron" aria-hidden="true"></span>History</button></h2>
+        <span id="history-count" class="topic-summary"></span>
+      </div>
+      <ul class="history" id="history" aria-label="Latest papers"></ul>
     </section>
 
     <section class="panel" aria-labelledby="pipeline-title">

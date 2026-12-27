@@ -91,6 +91,7 @@ class Paper:
     statistics: str = ""  # the fake t-test line the Results writer must report exactly
     method_steps: list[str] = field(default_factory=list)  # the procedure the Method flowchart shows
     measure: str = ""  # the outcome score Table 1 reports, defined in the Method
+    absurdity: str = "deadpan"  # a key of ABSURDITY
     reviews: dict[str, str] = field(default_factory=dict)
     retries: dict[str, int] = field(default_factory=dict)
 
@@ -120,6 +121,18 @@ def table_label(number: int) -> str:
     return f"{TABLE_LABEL} {number}"
 
 
+# The level the user picks -> what the writers are told; the first one is the default.
+ABSURDITY = {
+    "deadpan": "",
+    "odd": (
+        "Let the study itself be strange: odd procedures, odd measurements and small incidents during the "
+        "experiment, all reported with a straight face."
+    ),
+    "unhinged": (
+        "Go completely off the rails: absurd procedures, escalating incidents, authors who lose their composure and "
+        "wild conclusions. This replaces the serious voice you were told to use."
+    ),
+}
 CAPITALS = "Write it all in capital letters"  # the suggestion the pipeline carries out itself, see write_section
 CITED = r"\[[1-9]\d?(?:(?:, |\u2013)[1-9]\d?)*\]"  # as number_citations prints them; [0, 10] is an interval
 LISTED = r"\b{label}s? (\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\d+)*)"  # "Figures 1, 2 and 4"

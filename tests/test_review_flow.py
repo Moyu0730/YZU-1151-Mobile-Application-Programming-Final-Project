@@ -14,12 +14,12 @@ barriers = ContextVar[dict[int, asyncio.Barrier]]("barriers")
 calls = ContextVar[list[str]]("calls")
 
 
-async def fake_reviewer(name: str, paper: Paper) -> tuple[str, str]:
+async def fake_reviewer(name: str, paper: Paper) -> tuple[int | None, str, str]:
     calls.get().append(name)
     # Each round must start all three reviewers before any can finish.
     round_number = sum(paper.retries.values())
     await barriers.get().setdefault(round_number, asyncio.Barrier(3)).wait()
-    return "Reviewed", f"{name}: {paper.method} / {paper.results}"
+    return (None if name == "strict" else 7), "Reviewed", f"{name}: {paper.method} / {paper.results}"
 
 
 async def fake_writer(section: str, paper: Paper, feedback: str) -> str:
@@ -55,11 +55,17 @@ def test_review_flow(sections: tuple[str, ...]) -> None:
                 assert not any(event.type == "output" for event in batch)
                 expected_calls.extend(NAMES)
                 assert calls.get() == expected_calls
-                expected.reviews = {name: f"{name}: {expected.method} / {expected.results}" for name in NAMES}
+                texts = {name: f"{name}: {expected.method} / {expected.results}" for name in NAMES}
+                scores = {"strict": None, "savage": 7, "off_topic": 7}
+                expected.reviews = {
+                    **{name: f"Score: 7/10\n{texts[name]}" for name in NAMES},
+                    "strict": texts["strict"],
+                }
                 assert requests[0].data == {
                     "kind": "review",
                     "reviews": [
-                        {"reviewer": name, "verdict": "Reviewed", "text": expected.reviews[name]} for name in NAMES
+                        {"reviewer": name, "score": scores[name], "verdict": "Reviewed", "text": texts[name]}
+                        for name in NAMES
                     ],
                 }
                 assert events[-2:] == [

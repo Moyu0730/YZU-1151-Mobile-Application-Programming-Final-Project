@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +103,8 @@ def test_rejects_bad_requests(backend: Path) -> None:
         transport = httpx.ASGITransport(app=app_web.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             assert (await client.post("/api/papers", data={"topic": "  "})).status_code == 422
+            answer = await client.post("/api/papers", data={"topic": "x", "absurdity": "very"})
+            assert answer.status_code == 422
             image, text = ("figure", ("a.png", PNG, "image/png")), ("figure", ("a.txt", b"hi", "text/plain"))
             large = ("figure", ("b.png", b"b" * (app_web.MAX_FIGURE_BYTES + 1), "image/png"))
             for files, status in (([image, text], 415), ([image, large], 413), ([image] * 6, 422)):
@@ -134,3 +137,33 @@ def test_cancelled_run_tells_the_page() -> None:
         {"message": "The run was cancelled\nThe program was stopped.\nGenerate the paper again."},
     )
     assert run.finished
+
+
+def test_history_lists_the_papers_of_the_output_folder(backend: Path) -> None:
+    folder = backend / "output"
+    folder.mkdir()
+    for number, name in enumerate(("Cats", "Cats (2)")):
+        (folder / f"{name}.json").write_text(json.dumps(Paper(topic="Cats", title=f"Title {number}").to_dict()))
+        os.utime(folder / f"{name}.json", (number, number))
+        (folder / f"{name}.pdf").write_text(name)
+    (folder / "notes.json").write_text("not a paper")
+    (backend / "secret.json").write_text("{}")
+    (backend / "secret.pdf").write_text("secret")
+
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app_web.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            listed = (await client.get("/api/history")).json()
+            assert [(item["id"], item["name"], item["title"]) for item in listed] == [
+                ("Cats (2)", "Cats", "Title 1"),
+                ("Cats", "Cats", "Title 0"),
+            ]
+            assert (await client.get("/api/history/Cats%20(2)")).json()["title"] == "Title 1"
+            download = await client.get("/api/history/Cats%20(2)/download?format=pdf")
+            assert download.text == "Cats (2)"
+            assert download.headers["content-disposition"] == 'attachment; filename="Cats.pdf"'
+            for name in ("Dogs", "notes", "..%2Fsecret", "..%5Csecret"):
+                assert (await client.get(f"/api/history/{name}")).status_code == 404
+            assert (await client.get("/api/history/Cats/download?format=docx")).status_code == 404
+
+    asyncio.run(scenario())

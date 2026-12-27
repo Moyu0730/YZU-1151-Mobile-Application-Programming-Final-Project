@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from core.errors import explain
 from core.main_agent import ROOT
-from core.paper import Figure, Paper
+from core.paper import ABSURDITY, Figure, Paper
 from core.progress import listener
 from tools.exporter import topic_name
 from tools.image_input import fit_upload
@@ -31,6 +31,7 @@ PIPELINE_NAME = "paper_pipeline"
 MAX_TOPIC_LENGTH = 120  # same as the topic box in index.html
 MAX_FIGURE_BYTES = 10 * 1024 * 1024
 MAX_FIGURES = 5  # same as assets/js/index.js
+REPLACED = "This paper is not in the output folder\nNewer papers have replaced it.\nGenerate the paper again."
 FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 
 
@@ -123,18 +124,22 @@ async def index() -> FileResponse:
 
 @app.post("/api/papers")
 async def create_paper(
-    topic: Annotated[str, Form()], figure: Annotated[list[UploadFile] | None, File()] = None
+    topic: Annotated[str, Form()],
+    figure: Annotated[list[UploadFile] | None, File()] = None,
+    absurdity: Annotated[str, Form()] = "deadpan",
 ) -> dict[str, str]:
     topic = topic.strip()
     if not topic or len(topic) > MAX_TOPIC_LENGTH:
         raise HTTPException(422, f"The topic must be 1 to {MAX_TOPIC_LENGTH} characters")
+    if absurdity not in ABSURDITY:
+        raise HTTPException(422, f"The absurdity must be one of {', '.join(ABSURDITY)}")
     # shortcut: one paper at a time because WORKFLOWS holds one built pipeline; build one per paper if needed
     if any(not run.finished for run in runs.values()):
         raise HTTPException(409, "Another paper is still being generated\nWait until it is finished, then try again.")
     pipeline = find_pipeline()
 
     paper_id = uuid.uuid4().hex
-    paper = Paper(topic=topic)
+    paper = Paper(topic=topic, absurdity=absurdity)
     uploads = [upload for upload in figure or [] if upload.filename]
     if len(uploads) > MAX_FIGURES:
         raise HTTPException(422, f"At most {MAX_FIGURES} figures can be uploaded")
@@ -200,11 +205,53 @@ def download(paper_id: str, format: Literal["docx", "pdf"]) -> FileResponse:
     run = get_run(paper_id)
     path = run.files.get(format)
     if path is None or not Path(path).is_file():
-        raise HTTPException(
-            404,
-            "This paper is not in the output folder\nNewer papers have replaced it.\nGenerate the paper again.",
-        )
+        raise HTTPException(404, REPLACED)
     return FileResponse(path, filename=topic_name(run.topic) + Path(path).suffix)  # without the number of output/
+
+
+def saved_papers() -> dict[str, Path]:
+    """The exported papers the output folder still holds, newest first: file name -> its JSON file."""
+    files = [file for file in OUTPUT.glob("*.json") if file.with_suffix(".pdf").is_file()]
+    return {file.stem: file for file in sorted(files, key=lambda file: file.stat().st_mtime, reverse=True)}
+
+
+def saved_paper(name: str) -> Path:
+    # Looked up in the list, never joined to a path, so a name cannot lead out of the folder.
+    if (file := saved_papers().get(name)) is None:
+        raise HTTPException(404, REPLACED)
+    return file
+
+
+@app.get("/api/history")
+def history() -> list[dict[str, Any]]:
+    papers = []
+    for name, file in saved_papers().items():
+        paper = json.loads(file.read_text(encoding="utf-8"))
+        papers.append(
+            {
+                "id": name,
+                "name": topic_name(paper["topic"]),
+                "topic": paper["topic"],
+                "title": paper["title"],
+                "time": file.stat().st_mtime,
+            }
+        )
+    return papers
+
+
+@app.get("/api/history/{name}")
+def history_paper(name: str) -> FileResponse:
+    return FileResponse(saved_paper(name), media_type="application/json")
+
+
+@app.get("/api/history/{name}/download")
+def history_download(name: str, format: Literal["docx", "pdf"]) -> FileResponse:
+    file = saved_paper(name)
+    path = file.with_suffix(f".{format}")
+    if not path.is_file():
+        raise HTTPException(404, REPLACED)
+    topic = json.loads(file.read_text(encoding="utf-8"))["topic"]
+    return FileResponse(path, filename=topic_name(topic) + path.suffix)  # as in download()
 
 
 if __name__ == "__main__":
