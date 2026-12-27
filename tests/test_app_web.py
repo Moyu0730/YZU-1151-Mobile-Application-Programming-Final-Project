@@ -114,5 +114,8 @@ def test_cancelled_run_tells_the_page() -> None:
     run = app_web.Run()
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(app_web.drive(run, CancelledPipeline(), Paper(topic="x")))  # type: ignore[arg-type]
-    assert run.events.get_nowait() == ("failed", {"message": "The run was cancelled"})
+    assert run.events.get_nowait() == (
+        "failed",
+        {"message": "The run was cancelled because the program was stopped. Generate the paper again."},
+    )
     assert run.finished

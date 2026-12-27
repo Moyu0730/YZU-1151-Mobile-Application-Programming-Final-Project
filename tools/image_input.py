@@ -41,7 +41,10 @@ def load_image(path: str) -> tuple[bytes, str]:
             jpeg = image.format == "JPEG"
             small = ImageOps.exif_transpose(image).convert("RGB" if jpeg else "RGBA")
     except (OSError, Image.DecompressionBombError) as error:
-        raise ValueError(f"The image cannot be read: {error}") from error
+        raise ValueError(
+            f"The uploaded image {file.name} cannot be opened: its file is damaged or not a real image. "
+            "Remove it and generate the paper again."
+        ) from error
     small.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
     data = io.BytesIO()
     small.save(data, "JPEG" if jpeg else "PNG")

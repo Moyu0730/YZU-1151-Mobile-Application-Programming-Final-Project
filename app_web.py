@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -15,11 +16,14 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from core.errors import explain
 from core.main_agent import ROOT
 from core.paper import Figure, Paper
 from core.progress import listener
 from tools.exporter import topic_name
 from workflows import WORKFLOWS
+
+logger = logging.getLogger(__name__)
 
 OUTPUT = ROOT / "output"
 PIPELINE_NAME = "paper_pipeline"
@@ -81,12 +85,15 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
                 responses[answer.pop("request_id")] = answer
             stream = pipeline.run(responses=responses, stream=True)
         if not run.files:
-            raise RuntimeError("The pipeline finished without exporting the paper")
+            raise RuntimeError("The run ended without making the Word and PDF files. Generate the paper again.")
         run.send("done", {})
     except Exception as error:
-        run.send("failed", {"message": str(error) or type(error).__name__})
+        logger.exception("The run failed")
+        run.send("failed", {"message": explain(error), "detail": str(error) or type(error).__name__})
     except asyncio.CancelledError:  # not an Exception: without this the page would wait forever
-        run.send("failed", {"message": "The run was cancelled"})
+        run.send(
+            "failed", {"message": "The run was cancelled because the program was stopped. Generate the paper again."}
+        )
         raise
     finally:
         run.finished = True
@@ -94,7 +101,9 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
 
 def get_run(paper_id: str) -> Run:
     if paper_id not in runs:
-        raise HTTPException(404, "Unknown paper id")
+        raise HTTPException(
+            404, "The program no longer knows this paper, probably because it was restarted. Generate it again."
+        )
     return runs[paper_id]
 
 
@@ -119,7 +128,7 @@ async def create_paper(
         raise HTTPException(422, f"The topic must be 1 to {MAX_TOPIC_LENGTH} characters")
     # shortcut: one paper at a time because WORKFLOWS holds one built pipeline; build one per paper if needed
     if any(not run.finished for run in runs.values()):
-        raise HTTPException(409, "Another paper is still being generated")
+        raise HTTPException(409, "Another paper is still being generated. Wait until it is finished, then try again.")
     pipeline = find_pipeline()
 
     paper_id = uuid.uuid4().hex
@@ -131,10 +140,15 @@ async def create_paper(
     for number, upload in enumerate(uploads, start=1):
         suffix = FIGURE_SUFFIXES.get(upload.content_type or "")
         if suffix is None:
-            raise HTTPException(415, f"{upload.filename} must be a PNG, JPEG, GIF or WebP image")
+            raise HTTPException(
+                415,
+                f"{upload.filename} is not a PNG, JPEG, GIF or WebP image. Remove it or convert it to one of them.",
+            )
         data = await upload.read(MAX_FIGURE_BYTES + 1)
         if len(data) > MAX_FIGURE_BYTES:
-            raise HTTPException(413, f"{upload.filename} must be at most 10 MB")
+            raise HTTPException(
+                413, f"{upload.filename} is larger than 10 MB. Save it in a smaller size and add it again."
+            )
         images[OUTPUT / paper_id / f"figure_{number}{suffix}"] = data
     for path, data in images.items():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -166,7 +180,7 @@ async def events(paper_id: str) -> StreamingResponse:
 async def respond(paper_id: str, decision: Decision) -> dict[str, bool]:
     run = get_run(paper_id)
     if decision.request_id not in run.pending:
-        raise HTTPException(409, "This request is not waiting for an answer")
+        raise HTTPException(409, "This review was already answered, or its run has ended.")
     run.pending.discard(decision.request_id)  # a second answer to the same request gets 409
     run.answers.put_nowait(decision.model_dump())
     return {"ok": True}

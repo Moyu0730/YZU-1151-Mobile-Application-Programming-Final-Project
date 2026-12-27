@@ -35,7 +35,7 @@ const KEYWORDS_LABEL = "Keywords:";
 const LIST_SEPARATOR = ", ";
 const FIGURE_LABEL = "Figure";
 const TABLE_LABEL = "Table";
-const STAGE_TEXT = { idle: "Waiting", running: "Running", review: "Needs review", done: "Done" };
+const STAGE_TEXT = { idle: "Waiting", running: "Running", review: "Needs review", done: "Done", error: "Error" };
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -79,6 +79,15 @@ function updateOverall() {
   $("#overall-text").textContent = `${done} / ${agents.length}`;
 }
 
+// A failed run: whatever was working shows the error; the first stage does when nothing had started.
+function markFailed() {
+  const active = [...document.querySelectorAll(".stage")].filter((s) => ["running", "review"].includes(s.dataset.state));
+  (active.length ? active : [$(".stage")]).forEach((s) => setStage(s.dataset.stage, "error"));
+  document.querySelectorAll(".agent").forEach((a) => {
+    if (["running", "redo"].includes(a.dataset.state)) a.dataset.state = "error";
+  });
+}
+
 function renderChecks(checks) {
   $("#checks").replaceChildren(...checks.map(({ label, ok }) => {
     const item = el("li", "check", `${ok ? "✓" : "✗"} ${label}`);
@@ -90,7 +99,8 @@ function renderChecks(checks) {
 // The backend explains a refusal in "detail" (for example, another paper is still being generated).
 async function failure(response, action) {
   const detail = await response.json().then((body) => body.detail, () => null);
-  return `${action} (HTTP ${response.status})${typeof detail === "string" ? `: ${detail}` : ""}`;
+  return typeof detail === "string" ? detail
+    : `${action}: the program had a problem of its own (HTTP ${response.status}). The window of app_web.py shows the details.`;
 }
 
 // Stays until the user confirms it.
@@ -523,7 +533,7 @@ function renderPaper() {
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const PAGE_GAP = 12;  // px around the pages, as in index.css
 let zoom = 1;
-let fit = "width";  // "width", "page" or null after a manual zoom
+let fit = "page";  // "width", "page" or null after a manual zoom
 
 const sheets = () => [...document.querySelectorAll("#pages .sheet")].filter((sheet) => sheet.offsetWidth);
 
@@ -802,9 +812,9 @@ function listen(id) {
     on("request", (request) => answer(id, request).catch((error) => showError(error.message)));
     on("checks", ({ checks }) => renderChecks(checks));
     on("done", () => { events.close(); resolve(); });
-    on("failed", ({ message }) => { events.close(); reject(new Error(message)); });
+    on("failed", ({ message, detail }) => { events.close(); reject(new Error(message, { cause: detail })); });
     // EventSource would reconnect forever; a dropped stream ends this run instead.
-    events.onerror = () => { events.close(); reject(new Error("Lost the connection to the backend")); };
+    events.onerror = () => { events.close(); reject(new Error("The connection to the program was lost, probably because app_web.py was stopped. Start it again and generate the paper again.")); };
   });
 }
 
@@ -849,8 +859,9 @@ $("#compose").addEventListener("submit", async (event) => {
     log("Done! The paper is ready to download");
     toast("Paper generated");
   } catch (error) {
-    const message = error instanceof TypeError ? "Cannot reach the backend. Start it with: python app_web.py" : error.message;
-    log(`Error: ${message}`);
+    const message = error instanceof TypeError ? "The page cannot reach the program. Start it with \"python app_web.py\" and try again." : error.message;
+    log(`Error: ${error.cause ?? message}`);  // the log keeps the original message
+    markFailed();
     showError(message);
   } finally {
     button.disabled = false;
@@ -900,7 +911,7 @@ for (const format of ["word", "pdf"]) {
 $("#figure").addEventListener("change", (event) => {
   const picked = [...event.target.files];
   event.target.value = "";  // so the same file can be picked again after it was removed
-  if (figures.length + picked.length > MAX_FIGURES) showError(`At most ${MAX_FIGURES} figures can be uploaded`);
+  if (figures.length + picked.length > MAX_FIGURES) showError(`At most ${MAX_FIGURES} figures can be uploaded. The first ${MAX_FIGURES} were kept.`);
   figures.push(...picked.slice(0, MAX_FIGURES - figures.length));
   renderUploads();
 });

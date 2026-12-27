@@ -35,7 +35,7 @@ def test_scales_a_large_image_down(output: Path, name: str, media_type: str) -> 
 
 def test_rejects_a_broken_image(output: Path) -> None:
     (output / "broken.png").write_bytes(b"not an image")
-    with pytest.raises(ValueError, match="cannot be read"):
+    with pytest.raises(ValueError, match=r"broken\.png cannot be opened"):
         load_image("output/broken.png")
 
 
