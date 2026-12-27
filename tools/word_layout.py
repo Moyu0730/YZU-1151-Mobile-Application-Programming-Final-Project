@@ -6,13 +6,18 @@ that by itself: this module measures the lines Word laid out and moves the ones 
 """
 
 import importlib
+import re
+from bisect import bisect_left
 from pathlib import Path
 from typing import Any
 
 # Word constants (the generated ones need a type library cache on every machine).
 HORIZONTAL, VERTICAL, PAGE = 5, 6, 3  # wdHorizontal/VerticalPositionRelativeToPage, wdActiveEndPageNumber
 NO_ALERTS, PRINT_VIEW, PDF_FORMAT, DISCARD = 0, 3, 17, 0
+DISPLAY = 0  # wdOMathDisplay, an equation on its own line
 LINE_FACTOR = 1.15  # height of a single-spaced Times New Roman line in font sizes
+INDEX_SHIFT = 5  # points; an index in an equation sits a little off its line, the next line is further
+LINE_WORDS = 16  # more than a line of a column holds
 MIN_LINES = 2  # as Word's widow control: never one line of a paragraph alone
 SHORT_TAIL = 130  # points; about 12 lines alone on the last page look like a mistake
 SMALLER = 0.88  # of the figure size, tried to take such lines back to the page before
@@ -74,24 +79,27 @@ class _Layout:
 
     def lines(self, start: int, end: int, most: int) -> list[tuple[int, bool]]:
         """The first `most` lines of a paragraph as (offset of the first word that is whole or new, hyphenated?)."""
-        lines: list[tuple[int, bool]] = []
-        seen: float | None = None  # a new line, column or page always changes the height
+
+        def height(offset: int) -> float:
+            return float(self.document.Range(offset, offset).Information(VERTICAL))
+
+        def leaves(word: tuple[int, int]) -> bool:
+            """Whether a word ends on another line; a new line, column or page always changes the height."""
+            return abs(height(word[1]) - line) > INDEX_SHIFT
+
         text = self.document.Range(start, end).Text
-        offset = 0
-        for word in text.split(" "):
-            if word.strip():
-                first, last = (
-                    self.document.Range(spot, spot).Information(VERTICAL)
-                    for spot in (start + offset, start + offset + len(word.rstrip()) - 1)
-                )
-                if first != seen:
-                    lines.append((start + offset, False))
-                if last != first:
-                    lines.append((start + offset, True))
-                seen = last
-            offset += len(word) + 1
-            if len(lines) > most:
-                break
+        words = [(start + match.start(), start + match.end() - 1) for match in re.finditer(r"[^ ]*[^ \s]", text)]
+        lines, line, index = [(start, False)], height(start), 0
+        while index < len(words) and len(lines) <= most:
+            near = words[index : index + LINE_WORDS]  # asking Word is slow: search instead of reading every word
+            index += bisect_left(near, True, key=leaves)
+            if index == len(words) or not leaves(words[index]):
+                continue
+            first, last = words[index]
+            hyphenated = abs(height(first) - line) <= INDEX_SHIFT
+            lines.append((first, hyphenated))
+            line = height(last if hyphenated else first)
+            index += hyphenated
         return lines
 
     def move(self, start: int, end: int, target: int) -> None:
@@ -135,7 +143,7 @@ class _Layout:
             room -= text.SpaceBefore + text.Range.Characters.First.Font.Size * LINE_FACTOR + text.SpaceAfter
             text = text.Next()
         following = text.Range
-        if following.OMaths.Count:  # an equation moves whole
+        if following.OMaths.Count and following.OMaths(1).Type == DISPLAY:  # an equation on its own line moves whole
             if not 0 < self.equation_height(text) <= room:
                 return False
             self.move(first, following.End, start)

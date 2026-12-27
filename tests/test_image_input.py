@@ -44,8 +44,8 @@ def test_fits_a_very_large_upload(kind: str, mode: str) -> None:
     image = Image.new("RGB", (9001, 3003))
     image.paste("white", (0, 0, 4500, 3003))
     small = Image.open(io.BytesIO(fit_upload(encode(image.convert(mode), kind), "a")))
-    assert (small.format, small.size) == (kind, (4096, 1367))
-    left, right = (small.convert("L").getpixel((x, 700)) for x in (1000, 3000))
+    assert (small.format, small.size) == (kind, (2048, 683))
+    left, right = (small.convert("L").getpixel((x, 300)) for x in (500, 1500))
     assert left != right, "the picture is still there"
 
 

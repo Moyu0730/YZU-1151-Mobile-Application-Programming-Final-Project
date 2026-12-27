@@ -169,7 +169,7 @@ def draw_allocation(table: Table, measure: str, out_dir: str = "output") -> Figu
             y = top + height / 2 + (number - (len(lines) - 1) / 2) * LINE
             for part, face, part_width in zip(parts, fonts, widths, strict=True):
                 draw.text((x, y), part, fill=BLACK, font=face, anchor="lm")
-                x += part_width
+                x += part_width + (3 if face is italic else 0)  # its slant must not touch the sign
 
     total = sum(int(row[1]) for row in table.rows)
     draw_box(middle, 20, 480, f"Full sample (N={total})")

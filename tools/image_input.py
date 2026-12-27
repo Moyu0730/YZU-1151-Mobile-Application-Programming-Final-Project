@@ -9,8 +9,7 @@ from PIL import ExifTags, Image, ImageOps
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "output"
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
-MAX_IMAGE_SIDE = 2048  # pixels; the model refuses very large images
-MAX_PRINT_SIDE = 4096  # pixels; over 1200 dpi in a column of the paper
+MAX_IMAGE_SIDE = 2048  # pixels; over 600 dpi in a column of the paper, and the model refuses very large images
 MAX_PIXELS = 1_100_000_000  # opening one takes 4 GB of memory
 Image.MAX_IMAGE_PIXELS = None  # fit_upload checks MAX_PIXELS itself
 MEDIA_TYPES = {
@@ -23,7 +22,7 @@ MEDIA_TYPES = {
 
 
 def fit_upload(data: bytes, name: str) -> bytes:
-    """Return an uploaded image, scaled down to MAX_PRINT_SIDE when it is larger, in the same format.
+    """Return an uploaded image, scaled down to MAX_IMAGE_SIDE when it is larger, in the same format.
 
     Raise ValueError, with the problem and the way out on lines of their own, when it cannot be used.
     """
@@ -32,15 +31,15 @@ def fit_upload(data: bytes, name: str) -> bytes:
             width, height = image.size
             too_large = (
                 f"{name} is too large\nIt has {width} x {height} pixels, more than this program can open."
-                f"\nSave it with at most {MAX_PRINT_SIDE} pixels on the long side, then add it again."
+                f"\nSave it with at most {MAX_IMAGE_SIDE} pixels on the long side, then add it again."
             )
             if width * height > MAX_PIXELS:
                 raise ValueError(too_large)
             image.load()  # finds a file that ends too early
-            if max(image.size) <= MAX_PRINT_SIDE:
+            if max(image.size) <= MAX_IMAGE_SIDE:
                 return data
             # Strip by strip: scaling a transparent image makes a copy of it, which would double the memory.
-            step = max(image.size) // MAX_PRINT_SIDE
+            step = max(image.size) // MAX_IMAGE_SIDE
             kind = image.format
             mode = "RGB" if kind == "JPEG" else "RGBA"
             small = Image.new(mode, (-(-width // step), -(-height // step)))
@@ -55,7 +54,7 @@ def fit_upload(data: bytes, name: str) -> bytes:
             f"{name} cannot be opened\nThe file is damaged, or it is not a real image."
             "\nRemove it, or export it again from the program it came from."
         ) from error
-    small.thumbnail((MAX_PRINT_SIDE, MAX_PRINT_SIDE))
+    small.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
     exif = Image.Exif()
     exif[ExifTags.Base.Orientation] = turned  # a phone photo stays upright
     out = io.BytesIO()

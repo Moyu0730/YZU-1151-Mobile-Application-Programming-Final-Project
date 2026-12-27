@@ -165,7 +165,7 @@ async def create_paper(
     task = asyncio.create_task(drive(run, pipeline, paper))
     tasks.add(task)
     task.add_done_callback(tasks.discard)
-    return {"id": paper_id}
+    return {"id": paper_id, "name": topic_name(topic)}
 
 
 @app.get("/api/papers/{paper_id}/events")
@@ -201,7 +201,8 @@ def download(paper_id: str, format: Literal["docx", "pdf"]) -> FileResponse:
     path = run.files.get(format)
     if path is None or not Path(path).is_file():
         raise HTTPException(
-            404, "This paper is not in the output folder: it is not exported yet, or newer ones replaced it"
+            404,
+            "This paper is not in the output folder\nNewer papers have replaced it.\nGenerate the paper again.",
         )
     return FileResponse(path, filename=topic_name(run.topic) + Path(path).suffix)  # without the number of output/
 

@@ -126,13 +126,39 @@ function toast(message) {
 // ---------- Uploads ----------
 const figures = [];  // the files to upload, in the order the paper prints them
 
+const THUMB = 72;  // px, twice the size on the page for sharp screens
+const MAX_THUMB_PIXELS = 50e6;  // decoding a larger image takes so much memory that the page breaks
+const thumbs = new WeakMap();  // file -> its small picture, made once
+let lastThumb = Promise.resolve();
+
+// A small copy, so the page never holds the full image; the icon stays when the image is too large or broken.
+async function drawThumb(file, box) {
+  const head = new DataView(await file.slice(0, 24).arrayBuffer());
+  const isPng = head.byteLength === 24 && head.getUint32(0) === 0x89504e47;
+  if (isPng && head.getUint32(16) * head.getUint32(20) > MAX_THUMB_PIXELS) return;
+  const image = await createImageBitmap(file).catch(() => null);
+  if (!image) return;
+  const canvas = el("canvas");
+  canvas.width = canvas.height = THUMB;
+  const side = Math.min(image.width, image.height);
+  canvas.getContext("2d").drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, THUMB, THUMB);
+  image.close();
+  box.replaceChildren(canvas);
+}
+
+function thumb(file) {
+  if (!thumbs.has(file)) {
+    const box = el("div", "thumb");
+    box.append($(".upload svg").cloneNode(true));
+    thumbs.set(file, box);
+    lastThumb = lastThumb.then(() => drawThumb(file, box)).catch(() => {});  // one at a time
+  }
+  return thumbs.get(file);
+}
+
 function renderUploads() {
-  document.querySelectorAll("#uploads img").forEach((image) => URL.revokeObjectURL(image.src));
   $("#uploads").replaceChildren(...figures.map((file, i) => {
     const item = el("li");
-    const image = el("img");
-    image.src = URL.createObjectURL(file);
-    image.alt = "";
     const remove = el("button", "", "\u00d7");
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${file.name}`);
@@ -143,7 +169,7 @@ function renderUploads() {
     });
     const name = el("span", "", file.name);
     name.title = file.name;
-    item.append(image, name, remove);
+    item.append(thumb(file), name, remove);
     return item;
   }));
 }
@@ -156,7 +182,8 @@ const STAT_HEADER = /^(p|t|F|r|d|n|N|M|SD)$/;
 function statText(parent, text) {
   let last = 0;
   for (const match of text.matchAll(STAT_SYMBOL)) {
-    parent.append(text.slice(last, match.index), el("i", "", match[0]));
+    const beforeSign = EQUATION_SIGNS.includes(text[match.index + match[0].length] ?? " ");
+    parent.append(text.slice(last, match.index), el("i", beforeSign ? "before-sign" : "", match[0]));
     last = match.index + match[0].length;
   }
   parent.append(text.slice(last));
@@ -231,7 +258,7 @@ function mathNode([kind, ...parts]) {
   };
   const sign = (text) => {
     const node = make("mo", text);
-    node.setAttribute("lspace", "0");
+    node.setAttribute("lspace", "0.08em");  // clears the slant of a symbol before it
     node.setAttribute("rspace", "0");
     return node;
   };
@@ -840,6 +867,7 @@ function reset() {
 }
 
 let currentId = null;
+let currentName = null;  // the topic as a file name
 
 $("#compose").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -857,7 +885,7 @@ $("#compose").addEventListener("submit", async (event) => {
     figures.forEach((file) => form.append("figure", file));
     const response = await fetch(API, { method: "POST", body: form });
     if (!response.ok) throw new Error(await failure(response, "The paper was not started"));
-    currentId = (await response.json()).id;
+    ({ id: currentId, name: currentName } = await response.json());
     log(`Topic received: "${topic}"`);
     await listen(currentId);
     $("#download-word").disabled = false;
@@ -907,10 +935,26 @@ shuffleTopics();
 // The advisor must decide and an error must be read; Esc must not silently close either.
 for (const dialog of ["#advisor", "#error"]) $(dialog).addEventListener("cancel", (event) => event.preventDefault());
 
+const SAVE_FAILED = "The file was not saved\nThe file it should replace is probably open in another program, or app_web.py was stopped."
+  + "\nClose the file and try again.";
+
+// A plain download gets a number such as "(1)" from the browser when the name exists; "Save as" asks to replace it.
+async function save(url, ext) {
+  if (!window.showSaveFilePicker) { location.href = url; return; }
+  const type = ext === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const file = await showSaveFilePicker({ id: "paper", startIn: "downloads", suggestedName: `${currentName}.${ext}`,
+                                          types: [{ accept: { [type]: [`.${ext}`] } }] });
+  const response = await fetch(url);
+  if (!response.ok) { showError(await failure(response, "The file was not saved")); return; }
+  await response.body.pipeTo(await file.createWritable());
+  toast("Saved");
+}
+
 for (const format of ["word", "pdf"]) {
   $(`#download-${format}`).addEventListener("click", () => {
     const ext = format === "word" ? "docx" : "pdf";
-    location.href = `${API}/${encodeURIComponent(currentId)}/download?format=${ext}`;
+    save(`${API}/${encodeURIComponent(currentId)}/download?format=${ext}`, ext)
+      .catch((error) => { if (error.name !== "AbortError") showError(SAVE_FAILED, String(error)); });  // cancelled is fine
   });
 }
 

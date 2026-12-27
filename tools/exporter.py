@@ -5,7 +5,6 @@ import logging
 import re
 import shutil
 import subprocess
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +70,8 @@ STAT_SYMBOL = re.compile(
     r"|\b(?:SD|SE)(?=s?\b)|(?<=\bCohen['\u2019]s )d\b|\bp(?=[ -]values?\b)"
     r"|\b[tF](?=[ -](?:tests?|statistics?)\b)|\bn(?= per group\b)"
 )
+STAT_VALUE = re.compile(r"((?:\([\d.,\s]+\))?)\s?([=<>\u2264\u2265])\s?([-\u2212]?[\d.,]*\d%?)")
+HAIR_SPACE = "\u200a"  # before a sign, so the slant of an italic symbol does not touch it
 STAT_HEADER = re.compile(r"^(p|t|F|r|d|n|N|M|SD)$")
 
 
@@ -101,29 +102,6 @@ def _add_markdown_text(paragraph: Paragraph, text: str, *, bold: bool = False, s
             _add_run(paragraph, part, bold=bold, italic=index % 2 == 1, size=size)
 
 
-def _symbol_runs(node: equation.Node, position: str = "") -> Iterator[tuple[str, bool, str]]:
-    """(text, italic?, "subscript", "superscript" or "") of an equation inside a sentence."""
-    kind, *parts = node
-    if kind in ("num", "name", "op"):
-        yield parts[0], kind == "name", position
-    elif kind == "script":
-        yield from _symbol_runs(parts[0], position)
-        for part, place in zip(parts[1:], ("subscript", "superscript"), strict=True):
-            if part:
-                yield from _symbol_runs(part, place)
-    elif kind == "row":
-        for part in parts:
-            yield from _symbol_runs(part, position)
-    elif kind == "frac":
-        for part, sign in zip(parts, ("", "/"), strict=True):
-            yield sign, False, position
-            yield from _symbol_runs(["paren", part] if part[0] == "row" else part, position)
-    else:
-        yield "(" if kind == "paren" else "\u221a(", False, position
-        yield from _symbol_runs(parts[0], position)
-        yield ")", False, position
-
-
 def _math(tag: str, *children: Any, **values: str) -> Any:
     element = OxmlElement(f"m:{tag}")
     for name, value in values.items():
@@ -148,7 +126,8 @@ def _math_run(text: str, *, italic: bool = False) -> Any:
 def _math_nodes(node: equation.Node) -> list[Any]:
     kind, *parts = node
     if kind in ("num", "name", "op"):
-        return [_math_run(parts[0], italic=kind == "name")]
+        space = HAIR_SPACE if kind == "op" and parts[0] != "," else ""
+        return [_math_run(space + parts[0], italic=kind == "name")]
     if kind == "row":
         return [element for part in parts for element in _math_nodes(part)]
     if kind == "frac":
@@ -164,6 +143,18 @@ def _math_nodes(node: equation.Node) -> list[Any]:
     return [_math(tag, _math("e", *_math_nodes(base)), *scripts)]
 
 
+def _on_one_line(node: equation.Node) -> equation.Node:
+    """An equation inside a sentence: a/b instead of a fraction, so the line keeps its height."""
+    kind, *parts = node
+    if kind in ("num", "name", "op"):
+        return node
+    parts = [part and _on_one_line(part) for part in parts]
+    if kind != "frac":
+        return [kind, *parts]
+    top, bottom = (["paren", part] if part[0] == "row" else part for part in parts)
+    return ["row", top, ["num", "/"], bottom]
+
+
 def _add_equation(document: Any, text: str, number: int) -> None:
     """Add a centered Word equation with its number at the right edge of the column."""
     paragraph = _add_paragraph(document, space_before=EQUATION_GAP, space_after=EQUATION_GAP)
@@ -175,7 +166,7 @@ def _add_equation(document: Any, text: str, number: int) -> None:
 
 
 def _add_stat_text(paragraph: Paragraph, text: str, *, size: Pt = FONT_SIZE) -> None:
-    """Add text to a paragraph with its `$symbols$` set as such and APA statistical symbols italicized."""
+    """Add text to a paragraph with its `$symbols$` and APA statistics as Word equations."""
     position = 0
     for match in equation.INLINE.finditer(text):
         try:
@@ -183,10 +174,7 @@ def _add_stat_text(paragraph: Paragraph, text: str, *, size: Pt = FONT_SIZE) -> 
         except ValueError:  # printed as it is
             continue
         _add_statistics(paragraph, text[position : match.start()], size)
-        for part, italic, place in _symbol_runs(node):
-            run = _add_run(paragraph, part, italic=italic, size=size)
-            if place:
-                setattr(run.font, place, True)
+        paragraph._p.append(_math("oMath", *_math_nodes(_on_one_line(node))))
         position = match.end()
     _add_statistics(paragraph, text[position:], size)
 
@@ -197,8 +185,12 @@ def _add_statistics(paragraph: Paragraph, text: str, size: Pt) -> None:
     for match in STAT_SYMBOL.finditer(text):
         if match.start() > last:
             _add_run(paragraph, text[last : match.start()], size=size)
-        _add_run(paragraph, match.group(), italic=True, size=size)
-        last = match.end()
+        value = STAT_VALUE.match(text, match.end())
+        parts = [_math_run(match.group(), italic=True)]
+        if value:  # M=5.2 or t(58)=4.12 is one equation
+            parts.append(_math_run(f"{value[1]}{HAIR_SPACE}{value[2]}{value[3]}"))
+        paragraph._p.append(_math("oMath", *parts))
+        last = value.end() if value else match.end()
     if last < len(text):
         _add_run(paragraph, text[last:], size=size)
 

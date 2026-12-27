@@ -209,7 +209,8 @@ textarea:focus, select:focus { border-color: var(--run); }
 .uploads { list-style: none; margin: -6px 0 14px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .uploads:empty { display: none; }
 .uploads li { min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.uploads img { flex: none; width: 36px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+.thumb { flex: none; display: grid; place-items: center; overflow: hidden; width: 36px; height: 36px; color: var(--muted); background: #fff; border-radius: 6px; border: 1px solid var(--line); }
+.thumb canvas { width: 100%; height: 100%; }
 .uploads span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uploads button { margin-left: auto; flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .uploads button:hover { background: var(--bad-soft); color: var(--bad); }
@@ -335,6 +336,7 @@ textarea:focus, select:focus { border-color: var(--run); }
 .equation :is(mi, mn, mo) { font-family: "Times New Roman", var(--serif); }
 .equation mfrac > * { math-depth: 0; }  /* full size in a fraction, as in Word */
 .equation msqrt > * { padding-top: 0.15em; }  /* keeps a power off the line of the root */
+.before-sign { margin-right: 0.08em; }  /* the slant of the symbol must not touch the sign */
 .equation mi { font-style: italic; text-transform: none; }
 .sheet .continues { text-align-last: justify; }  /* its last line goes on in the next column */
 .front { border-bottom: 1px solid var(--ink); padding-bottom: 10pt; margin-bottom: 8pt; }

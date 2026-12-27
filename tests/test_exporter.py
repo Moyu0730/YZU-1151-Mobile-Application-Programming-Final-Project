@@ -10,6 +10,7 @@ from docx import Document
 from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
+from docx.oxml.xmlchemy import BaseOxmlElement
 from docx.shared import Cm, Pt
 from PIL import Image
 
@@ -189,15 +190,19 @@ def test_flows_headings_and_justified_text_without_page_breaks(paper: Paper, tmp
     assert second.paragraph_format.first_line_indent == pytest.approx(Cm(0.4), abs=1000)
 
 
+def printed(math: BaseOxmlElement) -> str:
+    return "".join(node.text for node in math.iter(qn("m:t"))).replace(exporter.HAIR_SPACE, "")
+
+
 @pytest.mark.usefixtures("fake_pdf")
 def test_formats_figures_tables_stats_and_references(paper: Paper, tmp_path: Path) -> None:
     document = Document(export_paper(paper, str(tmp_path / "out"))[0])
     paragraphs = document.paragraphs
     texts = [item.text for item in paragraphs]
 
-    results_paragraph = next(item for item in paragraphs if "t(58) = 4.12" in item.text)
-    italic_symbols = [run.text for run in results_paragraph.runs if run.italic]
-    assert italic_symbols == ["t", "p", "M", "SD", "n"]
+    results_paragraph = next(item for item in paragraphs if item.text.startswith("The effect was significant"))
+    symbols = [printed(math) for math in results_paragraph._p.findall(qn("m:oMath"))]
+    assert symbols == ["t(58)=4.12", "p<.001", "M=52.30", "SD=8.10", "n=30"]
 
     figure_caption = texts.index(f"{figure_label(1)}. A Cat Napping")
     assert paragraphs[figure_caption].runs[0].text == "Figure 1. "
@@ -299,21 +304,26 @@ def test_prints_a_figure_after_the_paragraph_that_mentions_it(paper: Paper, tmp_
 
 @pytest.mark.usefixtures("fake_pdf")
 def test_prints_equations(paper: Paper, tmp_path: Path) -> None:
-    paper.method = "The score is\n$$S=100*(a-b)/sqrt(c_1^2)$$\nwhere $c_1^2$ is a square, M=5.\n$$a+$$\n" + paper.method
+    paper.method = (
+        "The score is\n$$S=100*(a-b)/sqrt(c_1^2)$$\nwhere $c_1^2$ is a square, M=5, t(9.5)=\u22121.2 of $(a+b)/2$.\n"
+        "$$a+$$\n" + paper.method
+    )
     paper.results = f"$$t=a/b$$\n{paper.results}"
     document = Document(export_paper(paper, str(tmp_path / "out"))[0])
 
     maths = document.element.body.findall(f".//{qn('m:oMathPara')}")
-    assert ["".join(node.text for node in math.iter(qn("m:t"))) for math in maths] == [
+
+    assert [printed(math) for math in maths] == [
         "S=100\u00d7a\u2212bc12#(1)",
         "t=ab#(2)",
     ]
     assert [len(list(maths[0].iter(qn(f"m:{tag}")))) for tag in ("f", "rad", "sSubSup")] == [1, 1, 1]
     text = next(item for item in document.paragraphs if item.text.startswith("where"))
-    assert text.text == "where c12 is a square, M=5."
-    assert [run.text for run in text.runs if run.italic] == ["c", "M"]
-    assert [run.text for run in text.runs if run.font.subscript] == ["1"]
-    assert [run.text for run in text.runs if run.font.superscript] == ["2"]
+    assert text.text == "where  is a square, ,  of ."
+    symbols = text._p.findall(qn("m:oMath"))
+    assert [printed(math) for math in symbols] == ["c12", "M=5", "t(9.5)=\u22121.2", "a+b/2"]  # Word draws the ( )
+    assert len(symbols[0].findall(qn("m:sSubSup"))) == 1
+    assert not symbols[3].findall(qn("m:f")), "a fraction in a sentence stays on its line"
     assert text.paragraph_format.first_line_indent == 0
     assert "a+" in [item.text for item in document.paragraphs]  # one that cannot be read stays as text
 
