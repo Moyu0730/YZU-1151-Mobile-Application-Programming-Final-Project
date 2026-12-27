@@ -14,6 +14,8 @@ HORIZONTAL, VERTICAL, PAGE = 5, 6, 3  # wdHorizontal/VerticalPositionRelativeToP
 NO_ALERTS, PRINT_VIEW, PDF_FORMAT, DISCARD = 0, 3, 17, 0
 LINE_FACTOR = 1.15  # height of a single-spaced Times New Roman line in font sizes
 MIN_LINES = 2  # as Word's widow control: never one line of a paragraph alone
+SHORT_TAIL = 130  # points; about 12 lines alone on the last page look like a mistake
+SMALLER = 0.88  # of the figure size, tried to take such lines back to the page before
 MAX_MOVES = 60  # a paper needs about one per figure; ends the loop if Word never settles
 
 
@@ -158,6 +160,26 @@ class _Layout:
             while moves < MAX_MOVES and self.fill(index):
                 moves += 1
 
+    def shrink_figures(self, scale: float) -> None:
+        for shape in self.document.InlineShapes:
+            shape.Width, shape.Height = shape.Width * scale, shape.Height * scale
+
+    def has_short_tail(self) -> bool:
+        """Whether the last page holds only a few lines."""
+        (page, right), top = self.place(self.document.Content.End - 1)
+        return page > 1 and not right and top - self.document.PageSetup.TopMargin < SHORT_TAIL
+
+
+def _lay_out(word: Any, path: Path, scale: float = 1) -> _Layout:
+    document = word.Documents.Open(str(path.resolve()), AddToRecentFiles=False)
+    document.ActiveWindow.View.Type = PRINT_VIEW
+    layout = _Layout(document)
+    if scale != 1:
+        layout.shrink_figures(scale)
+    document.Repaginate()
+    layout.fill_columns()
+    return layout
+
 
 def export_pdf(docx_path: Path, pdf_path: Path) -> None:
     """Fill the columns of the Word file, save it and export the PDF; raise when Word is not available."""
@@ -167,10 +189,13 @@ def export_pdf(docx_path: Path, pdf_path: Path) -> None:
         word = client.DispatchEx("Word.Application")  # a Word of its own, never the one the user works in
         try:
             word.Visible, word.DisplayAlerts = False, NO_ALERTS
-            document = word.Documents.Open(str(docx_path.resolve()), AddToRecentFiles=False)
-            document.ActiveWindow.View.Type = PRINT_VIEW
-            document.Repaginate()
-            _Layout(document).fill_columns()
+            layout = _lay_out(word, docx_path)
+            for scale in (SMALLER, 1):  # back to the full size when smaller figures do not help
+                if not layout.has_short_tail():
+                    break
+                layout.document.Close(DISCARD)
+                layout = _lay_out(word, docx_path, scale)
+            document = layout.document
             document.Save()
             document.ExportAsFixedFormat(str(pdf_path.resolve()), PDF_FORMAT)
             document.Close(DISCARD)
