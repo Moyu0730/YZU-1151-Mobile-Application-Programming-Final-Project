@@ -696,8 +696,31 @@ $("#compose").addEventListener("submit", async (event) => {
 
 const countTopic = () => { $("#topic-count").textContent = `${$("#topic").value.length} / 120`; };
 $("#topic").addEventListener("input", countTopic);
-document.querySelectorAll(".chip").forEach((chip) =>
-  chip.addEventListener("click", () => { $("#topic").value = chip.textContent; countTopic(); $("#topic").focus(); }));
+
+const TOPICS = [
+  "Cats on keyboards and quantum computers", "Self-aware bubble tea pearls", "All-nighters raise GPA",
+  "Why socks vanish in the dryer", "Pigeons as project managers", "The emotional life of elevators",
+  "Do houseplants judge our music", "Umbrellas cause sunny days", "Procrastination as renewable energy",
+  "Ducks and the stock market", "Toast always lands on its feelings", "Office chairs that dream of racing",
+  "Can goldfish teach statistics", "The gravity of Monday mornings", "Instant noodles and time travel",
+  "Penguins in formal negotiations", "Wi-Fi strength and moon phases", "Snooze buttons bend time",
+  "Why vending machines hold grudges", "Shopping carts with one free will", "Sleepy llamas improve teamwork",
+];
+
+// Three random topics, none of them shown just before.
+function shuffleTopics() {
+  const shown = [...$("#chips").children].map((chip) => chip.textContent);
+  const rest = TOPICS.filter((topic) => !shown.includes(topic));
+  $("#chips").replaceChildren(...Array.from({ length: 3 }, () => {
+    const [topic] = rest.splice(Math.floor(Math.random() * rest.length), 1);
+    const chip = el("button", "chip", topic);
+    chip.type = "button";
+    chip.addEventListener("click", () => { $("#topic").value = topic; countTopic(); $("#topic").focus(); });
+    return chip;
+  }));
+}
+$("#shuffle").addEventListener("click", shuffleTopics);
+shuffleTopics();
 
 // The advisor must decide; Esc must not silently skip a review.
 $("#advisor").addEventListener("cancel", (event) => event.preventDefault());
