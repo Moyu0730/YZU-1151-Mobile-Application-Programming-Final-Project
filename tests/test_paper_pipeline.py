@@ -198,7 +198,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
         assert calls.count("checker") == 1
         if errors:
             assert events[-1][0] == "failed"
-            assert events[-1][1]["message"].endswith(f"no file was made. Generate it again.\n{errors[0]}")
+            assert events[-1][1]["message"].endswith(f"no file was made\n{errors[0]}\nGenerate the paper again.")
             assert not exported
             assert not backend.files
         else:

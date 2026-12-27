@@ -359,8 +359,8 @@ textarea:focus, select:focus { border-color: var(--run); }
             background-size: 200% 100%; animation: shimmer 1.4s linear infinite; margin: 10px 0; }
 .skeleton.short { width: 60%; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-.empty { text-align: center; color: var(--muted); padding-top: 300px; }
-.empty .seal { margin: 0 auto 14px; width: 48px; height: 48px; font-size: 24px; opacity: .85; }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: var(--muted); font-size: 18px; }
+.empty .seal { width: 76px; height: 76px; border-radius: 17px; font-size: 37px; opacity: .85; }
 
 /* Dialog */
 dialog { border: 0; border-radius: 16px; padding: 0; width: min(640px, calc(100vw - 32px)); background: var(--surface); color: var(--ink);
@@ -373,7 +373,26 @@ dialog::backdrop { background: rgba(29, 34, 48, .45); }
 .dialog-foot { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .dialog-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .dialog-head h2:focus { outline: none; }  /* focused by script only, so a stray Enter approves nothing */
-#error-text { white-space: pre-wrap; overflow-wrap: anywhere; }  /* a message of the backend can be long */
+
+/* Error window */
+#error { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+#error:focus-visible { outline: none; }  /* only its button shows the focus */
+#error form { display: grid; justify-items: center; gap: 10px; padding: 28px 26px 22px; text-align: center; overflow-wrap: anywhere; }
+.error-icon { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--bad-soft); color: var(--bad);
+              font: 700 26px/1 var(--serif); }
+#error h2 { margin: 4px 0 0; font-size: 19px; line-height: 1.35; }
+#error-text { color: var(--muted); white-space: pre-line; }
+#error-text:empty, #error-details[hidden] { display: none; }
+.error-fix, #error-details { width: 100%; text-align: left; }
+.error-fix { margin-top: 6px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--paper); border-left: 3px solid var(--accent); }
+.error-fix strong { font-size: 13px; }
+.error-fix p { margin: 2px 0 0; }
+#error-details { font-size: 12px; color: var(--muted); }
+#error-details summary { cursor: pointer; width: fit-content; }
+#error-details pre { margin: 6px 0 0; padding: 10px 12px; max-height: 140px; overflow: auto; border-radius: var(--radius-sm); background: var(--paper);
+                     white-space: pre-wrap; font: 11px/1.5 ui-monospace, Consolas, monospace; }
+#error .button { margin-top: 8px; width: auto; min-width: 132px; }
+
 dialog:has(.review-columns) { width: min(1080px, calc(100vw - 32px)); }
 .dialog-body:has(.review-columns) { padding: 0; overflow: hidden; max-height: none; }
 .review-columns { display: grid; grid-template-columns: 1fr 1fr; height: 66vh; }

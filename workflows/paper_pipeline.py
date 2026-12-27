@@ -132,7 +132,7 @@ async def read_figures(paper: Paper, ctx: RunContext) -> Paper:
     contents = [Content.from_text(prompt), *(Content.from_data(data, media_type) for data, media_type in images)]
     reply = parse_reply(await agent.run(Message("user", contents)))
     if len(reply["figures"]) != len(paper.figures):
-        raise ValueError("The AI did not describe every image. Generate the paper again.")
+        raise ValueError("The AI did not describe every image\nGenerate the paper again.")
     figures = [
         Figure(
             title_case(item["caption"]),
@@ -214,8 +214,7 @@ async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str
     await report(ctx, "agent", {"agent": "checker", "state": "done"})
     if errors:
         raise ValueError(
-            "The finished paper breaks these format rules, so no file was made. Generate it again.\n"
-            + "\n".join(errors)
+            "\n".join(("The paper breaks the format rules, so no file was made", *errors, "Generate the paper again."))
         )
 
     await report(ctx, "agent", {"agent": "exporter", "state": "running"})

@@ -551,7 +551,7 @@ def convert_to_pdf(docx_path: Path, pdf_path: Path) -> None:
     soffice = shutil.which("soffice")
     if soffice is None:
         raise RuntimeError(
-            "The PDF cannot be made: install Microsoft Word or LibreOffice and generate the paper again."
+            "The PDF cannot be made\nIt needs Microsoft Word or LibreOffice.\nInstall one, then generate it again."
         )
     subprocess.run(  # noqa: S603
         [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(pdf_path.parent), str(docx_path)], check=True

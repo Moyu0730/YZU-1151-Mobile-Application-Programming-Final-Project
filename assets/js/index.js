@@ -100,12 +100,18 @@ function renderChecks(checks) {
 async function failure(response, action) {
   const detail = await response.json().then((body) => body.detail, () => null);
   return typeof detail === "string" ? detail
-    : `${action}: the program had a problem of its own (HTTP ${response.status}). The window of app_web.py shows the details.`;
+    : `${action}\nThe program had a problem of its own (HTTP ${response.status}).\nTry again. If it keeps happening, the window of app_web.py shows the details.`;
 }
 
-// Stays until the user confirms it.
-function showError(message) {
-  $("#error-text").textContent = message;
+// Stays until the user confirms it. The first line of a message is the problem, the last one what to do (core/errors.py).
+function showError(message, detail) {
+  const [title, ...rest] = message.split("\n");
+  $("#error-title").textContent = title;
+  $("#error-fix").textContent = rest.pop() ?? "Try again. If it keeps happening, restart app_web.py.";
+  $("#error-text").textContent = rest.join("\n");
+  $("#error-details").hidden = !detail || detail === message;
+  $("#error-details").open = false;
+  $("#error-details pre").textContent = detail ?? "";
   if (!$("#error").open) $("#error").showModal();
 }
 
@@ -797,7 +803,7 @@ async function answer(id, request) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id: request.request_id, ...decision }),
   });
-  if (!response.ok) showError(await failure(response, "Failed to send the review decision"));
+  if (!response.ok) showError(await failure(response, "The review was not sent"));
 }
 
 // ---------- Run ----------
@@ -814,7 +820,7 @@ function listen(id) {
     on("done", () => { events.close(); resolve(); });
     on("failed", ({ message, detail }) => { events.close(); reject(new Error(message, { cause: detail })); });
     // EventSource would reconnect forever; a dropped stream ends this run instead.
-    events.onerror = () => { events.close(); reject(new Error("The connection to the program was lost, probably because app_web.py was stopped. Start it again and generate the paper again.")); };
+    events.onerror = () => { events.close(); reject(new Error("The connection to the program was lost\nIt was probably stopped or restarted.\nStart app_web.py again, then generate the paper again.")); };
   });
 }
 
@@ -850,7 +856,7 @@ $("#compose").addEventListener("submit", async (event) => {
     form.append("topic", topic);
     figures.forEach((file) => form.append("figure", file));
     const response = await fetch(API, { method: "POST", body: form });
-    if (!response.ok) throw new Error(await failure(response, "Failed to create the paper"));
+    if (!response.ok) throw new Error(await failure(response, "The paper was not started"));
     currentId = (await response.json()).id;
     log(`Topic received: "${topic}"`);
     await listen(currentId);
@@ -859,10 +865,10 @@ $("#compose").addEventListener("submit", async (event) => {
     log("Done! The paper is ready to download");
     toast("Paper generated");
   } catch (error) {
-    const message = error instanceof TypeError ? "The page cannot reach the program. Start it with \"python app_web.py\" and try again." : error.message;
-    log(`Error: ${error.cause ?? message}`);  // the log keeps the original message
+    const message = error instanceof TypeError ? "The program is not running\nThe page gets no answer from it.\nStart it with \"python app_web.py\", then try again." : error.message;
+    log(`Error: ${(error.cause ?? message).replaceAll("\n", ". ").replaceAll("..", ".")}`);  // the log keeps the original message
     markFailed();
-    showError(message);
+    showError(message, error.cause);
   } finally {
     button.disabled = false;
     button.textContent = "Generate another";
@@ -911,7 +917,7 @@ for (const format of ["word", "pdf"]) {
 $("#figure").addEventListener("change", (event) => {
   const picked = [...event.target.files];
   event.target.value = "";  // so the same file can be picked again after it was removed
-  if (figures.length + picked.length > MAX_FIGURES) showError(`At most ${MAX_FIGURES} figures can be uploaded. The first ${MAX_FIGURES} were kept.`);
+  if (figures.length + picked.length > MAX_FIGURES) showError(`Too many images\nAt most ${MAX_FIGURES} images fit in a paper, so only the first ${MAX_FIGURES} were kept.\nRemove one to add another.`);
   figures.push(...picked.slice(0, MAX_FIGURES - figures.length));
   renderUploads();
 });

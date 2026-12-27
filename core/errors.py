@@ -4,31 +4,47 @@ import json
 
 from openai import APIConnectionError, APIStatusError
 
+# The error window sets the first line as its title and the last one as "What to do"; lines between them say more.
 ACCOUNTS = (
-    "None of the AI accounts in the .env file could be used: a key, an endpoint or a deployment name is wrong. "
-    "Correct them, restart app_web.py and generate the paper again."
+    "The AI accounts do not work\n"
+    "None of the accounts in the .env file was accepted: a key, an endpoint or a deployment name is wrong.\n"
+    "Correct the .env file, restart app_web.py, then generate the paper again."
 )
 BUSY = (
-    "All AI accounts have reached their limit for now. "
-    "Wait a few minutes and generate the paper again; if it still fails, the quota of the accounts is used up."
+    "The AI accounts have reached their limit\n"
+    "Every account in the .env file has made too many requests, or its quota is used up.\n"
+    "Wait a few minutes, then generate the paper again. If it still fails, the quota is used up."
 )
-FILTERED = "The AI service refused the content of the topic or of an image. Try another topic or other images."
+FILTERED = (
+    "The AI service refused the content\n"
+    "Its content filter stopped the topic or one of the images.\n"
+    "Try another topic or other images."
+)
 IMAGE = (
-    "The AI service could not use one of the images, usually because it is too large or damaged. "
-    "Remove it or save it in a smaller size, then generate the paper again."
+    "An image could not be used\n"
+    "The AI service refused it, usually because it is too large or damaged.\n"
+    "Remove the image or save it in a smaller size, then generate the paper again."
 )
-REFUSED = "The AI service did not accept the request. Generate the paper again, or try another topic."
-DOWN = "The AI service has a problem of its own at the moment. Wait a few minutes and generate the paper again."
-OFFLINE = "The AI service could not be reached. Check the internet connection and generate the paper again."
+REFUSED = "The AI service did not accept the request\nGenerate the paper again, or try another topic."
+DOWN = (
+    "The AI service is not working at the moment\n"
+    "The problem is on its side, not on this computer.\n"
+    "Wait a few minutes, then generate the paper again."
+)
+OFFLINE = "The AI service cannot be reached\nCheck the internet connection, then generate the paper again."
 UNREADABLE = (
-    "The AI gave an answer in a form the program cannot read. This happens now and then: generate the paper again."
+    "The AI gave an unusable answer\n"
+    "It came in a form this program cannot read, which happens now and then.\n"
+    "Generate the paper again."
 )
 LOCKED = (
-    "A file is in use or cannot be written: {file}. Close it in Word or the PDF viewer and generate the paper again."
+    "A file cannot be written\n"
+    "{file} is probably open in another program.\n"
+    "Close it in Word or the PDF viewer, then generate the paper again."
 )
 UNKNOWN = (
-    "An unexpected problem stopped the paper. Generate it again; "
-    "if it keeps happening, the Log and the window of app_web.py show the details."
+    "The paper was stopped by an unexpected problem\n"
+    "Generate the paper again. If it keeps happening, the details below say what to look into."
 )
 
 

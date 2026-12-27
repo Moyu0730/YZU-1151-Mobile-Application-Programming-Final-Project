@@ -266,11 +266,14 @@
   </form>
 </dialog>
 
-<dialog id="error" role="alertdialog" aria-labelledby="error-title" aria-describedby="error-text">
+<dialog id="error" role="alertdialog" aria-labelledby="error-title" aria-describedby="error-text error-fix">
   <form method="dialog">
-    <div class="dialog-head"><div class="seal" aria-hidden="true">!</div><h2 id="error-title">Something went wrong</h2></div>
-    <div class="dialog-body" id="error-text"></div>
-    <div class="dialog-foot"><button class="button button-primary" autofocus>OK</button></div>
+    <div class="error-icon" aria-hidden="true">!</div>
+    <h2 id="error-title"></h2>
+    <div id="error-text"></div>
+    <div class="error-fix"><strong>What to do</strong><p id="error-fix"></p></div>
+    <details id="error-details"><summary>Technical details</summary><pre></pre></details>
+    <button class="button button-primary" autofocus>OK</button>
   </form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
