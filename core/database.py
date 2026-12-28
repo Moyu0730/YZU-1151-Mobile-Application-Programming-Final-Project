@@ -159,9 +159,17 @@ def _delete_guests(db: sqlite3.Connection) -> None:
     db.execute(f"DELETE FROM users WHERE id IN ({gone})")  # noqa: S608 - no input
 
 
-def open_session(user: User) -> str:
-    """Sign the user in; return the secret token for the cookie."""
+def open_session(user: User, guest_token: str = "") -> str:
+    """Sign the user in and return the secret token for the cookie; a guest's papers, chat and notes come along."""
     with _connect() as db:
+        guest = db.execute(
+            "SELECT users.id FROM sessions JOIN users ON users.id = user_id WHERE token = ? AND guest",
+            (_hash_token(guest_token),),
+        ).fetchone()
+        if guest:
+            for table in ("papers", "messages", "notes"):
+                db.execute(f"UPDATE {table} SET user_id = ? WHERE user_id = ?", (user.id, guest["id"]))  # noqa: S608
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (guest["id"],))
         return _insert_session(db, user.id, SESSION_SECONDS)
 
 

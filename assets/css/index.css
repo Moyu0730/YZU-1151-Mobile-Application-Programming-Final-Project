@@ -59,7 +59,7 @@
   --bad-soft: color-mix(in srgb, var(--bad) 12%, var(--surface));
 }
 * { box-sizing: border-box; }
-main[hidden], .topbar[hidden], .guest-badge[hidden], .chips[hidden] { display: none !important; }  /* over the display of .layout and .library */
+main[hidden], .topbar[hidden], .guest-badge[hidden], #to-signin[hidden], .chips[hidden] { display: none !important; }  /* over the display of .layout and .library */
 /* Every font gets the same letter height, so a font change keeps the layout. */
 body { margin: 0; font-family: var(--ui-font); color: var(--ink); background: var(--paper); line-height: 1.6;
        font-size-adjust: ex-height 0.53; }
@@ -271,7 +271,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 #signin-guest { padding: 11px; font-size: 15px; }
 .guest-note { margin: 10px 0 0; color: var(--muted); font-size: 13px; text-align: center; text-wrap: balance; }
 .guest-badge { padding: 2px 10px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; }
-#sign-out { padding: 6px 12px; font-size: 14px; white-space: nowrap; }
+#sign-out, #to-signin { padding: 6px 12px; font-size: 14px; white-space: nowrap; }
+
+#to-signin { border-color: var(--accent); color: var(--accent); }
 
 /* Assistant: the frame of the Library, narrower */
 #assistant { max-width: 960px; }
@@ -586,7 +588,7 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .layout { grid-template-columns: 1fr; padding: 16px; }
   .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
   .views button { padding: 5px 9px; font-size: 13px; }
-  #sign-out { padding: 6px 9px; font-size: 13px; }
+  #sign-out, #to-signin { padding: 6px 9px; font-size: 13px; }
   .signin { padding: 16px; }
   .signin-card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; max-width: 460px; min-height: 0; }
   .signin-brand { padding: 18px 24px; }

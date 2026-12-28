@@ -100,7 +100,10 @@ function renderChecks(checks) {
 
 // The backend explains a refusal in "detail" (for example, another paper is still being generated).
 async function failure(response, action) {
-  if (response.status === 401) showView("signin");
+  if (response.status === 401 && !response.url.endsWith("/api/login")) {  // the sign-in has ended
+    isGuest = false;
+    showView("signin");
+  }
   const detail = await response.json().then((body) => body.detail, () => null);
   return typeof detail === "string" ? detail
     : `${action}\nThe program had a problem of its own (HTTP ${response.status}).\nTry again. If it keeps happening, the window of app_web.py shows the details.`;
@@ -1047,7 +1050,12 @@ let isGuest = false;
 function showView(name) {
   for (const view of ["signin", "generator", "library", "assistant"]) $(`#${view}`).hidden = view !== name;
   $(".topbar").hidden = name === "signin";
-  $("#guest-badge").hidden = !isGuest;
+  $("#guest-badge").hidden = $("#to-signin").hidden = !isGuest;
+  if (name === "signin") {
+    $("#signin-guest").textContent = isGuest ? "Stay a guest" : "Continue as guest";
+    $("#guest-note").textContent = isGuest ? "Sign in or create an account, and your papers and chat move there."
+      : "No account needed. Your papers and chat are deleted when you sign out, or after one day.";
+  }
   document.querySelectorAll(".views button").forEach((b) => {
     if (b.dataset.view === name) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -1399,7 +1407,11 @@ $("#signin-form").addEventListener("submit", (event) => {
   event.preventDefault();
   signIn(registering() ? "/api/register" : "/api/login", { name: $("#signin-name").value, password: $("#signin-password").value });
 });
-$("#signin-guest").addEventListener("click", () => signIn("/api/guest"));
+$("#signin-guest").addEventListener("click", () => { if (isGuest) showView("generator"); else signIn("/api/guest"); });
+$("#to-signin").addEventListener("click", () => {
+  if ($("#generate").disabled) toast("Wait until the paper is finished");
+  else showView("signin");
+});
 
 $("#sign-out").addEventListener("click", async () => {
   const button = $("#sign-out");

@@ -218,42 +218,28 @@ def signed_in(session: Annotated[str, Cookie()] = "") -> User:
 SignedIn = Annotated[User, Depends(signed_in)]  # every endpoint but the page and the sign-in itself takes one
 
 
-def start_session(token: str, seconds: int = database.SESSION_SECONDS) -> Response:
-    delete_guest_files()  # of guests whose day is over
+SessionToken = Annotated[str, Cookie(alias="session")]
+
+
+def give_cookie(token: str, seconds: int) -> Response:
+    delete_guest_files()  # of guests whose day is over, or who have an account now
     response = Response(status_code=204)
     # No "secure": the page is served over plain http, to this computer only.
     response.set_cookie("session", token, max_age=seconds, httponly=True, samesite="strict")
     return response
 
 
-@app.post("/api/register", status_code=204)
-def register(credentials: Credentials) -> Response:
-    if not re.fullmatch(r"[\w.-]{3,20}", credentials.name):
-        raise HTTPException(422, "The name must be 3 to 20 letters, digits, dots, hyphens or underscores")
-    if not 8 <= len(credentials.password) <= MAX_PASSWORD_LENGTH:
-        raise HTTPException(422, f"The password must be 8 to {MAX_PASSWORD_LENGTH} characters")
-    if (user := database.add_user(credentials.name, credentials.password)) is None:
-        raise HTTPException(409, "This name is taken. Choose another one, or sign in.")
-    return start_session(database.open_session(user))
+async def start_session(user: User, old_token: str) -> Response:
+    old = await asyncio.to_thread(database.find_session, old_token)
+    if old and old.guest:
+        await stop_runs(old_token)
+    token = await asyncio.to_thread(database.open_session, user, old_token)
+    return await asyncio.to_thread(give_cookie, token, database.SESSION_SECONDS)
 
 
-# shortcut: no limit on wrong passwords, add one when the server listens on more than 127.0.0.1
-@app.post("/api/login", status_code=204)
-def login(credentials: Credentials) -> Response:
-    if (user := database.check_user(credentials.name, credentials.password)) is None:
-        raise HTTPException(401, "The name or the password is wrong")
-    return start_session(database.open_session(user))
-
-
-@app.post("/api/guest", status_code=204)
-def guest() -> Response:
-    return start_session(database.open_guest_session(), database.GUEST_SECONDS)
-
-
-@app.post("/api/logout", status_code=204)
-async def logout(session: Annotated[str, Cookie()] = "") -> Response:
-    # Nobody could answer the reviews of a running paper any more, and it blocks the next one.
-    stopped = [run for run in runs.values() if session and run.session == session and not run.finished]
+async def stop_runs(token: str) -> None:
+    """Stop the running paper of a sign-in that ends: nobody could answer its reviews, and it blocks the next one."""
+    stopped = [run for run in runs.values() if token and run.session == token and not run.finished]
     running = [run.task for run in stopped if run.task]
     for task in running:
         task.cancel()
@@ -262,6 +248,37 @@ async def logout(session: Annotated[str, Cookie()] = "") -> Response:
         run.finished = True
         if run.guest:
             await asyncio.to_thread(remember_files, run)
+
+
+@app.post("/api/register", status_code=204)
+async def register(credentials: Credentials, session: SessionToken = "") -> Response:
+    if not re.fullmatch(r"[\w.-]{3,20}", credentials.name):
+        raise HTTPException(422, "The name must be 3 to 20 letters, digits, dots, hyphens or underscores")
+    if not 8 <= len(credentials.password) <= MAX_PASSWORD_LENGTH:
+        raise HTTPException(422, f"The password must be 8 to {MAX_PASSWORD_LENGTH} characters")
+    user = await asyncio.to_thread(database.add_user, credentials.name, credentials.password)
+    if user is None:
+        raise HTTPException(409, "This name is taken. Choose another one, or sign in.")
+    return await start_session(user, session)
+
+
+# shortcut: no limit on wrong passwords, add one when the server listens on more than 127.0.0.1
+@app.post("/api/login", status_code=204)
+async def login(credentials: Credentials, session: SessionToken = "") -> Response:
+    user = await asyncio.to_thread(database.check_user, credentials.name, credentials.password)
+    if user is None:
+        raise HTTPException(401, "The name or the password is wrong")
+    return await start_session(user, session)
+
+
+@app.post("/api/guest", status_code=204)
+def guest() -> Response:
+    return give_cookie(database.open_guest_session(), database.GUEST_SECONDS)
+
+
+@app.post("/api/logout", status_code=204)
+async def logout(session: SessionToken = "") -> Response:
+    await stop_runs(session)
     await asyncio.to_thread(database.close_session, session)
     await asyncio.to_thread(delete_guest_files)
     response = Response(status_code=204)

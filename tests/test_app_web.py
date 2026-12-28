@@ -408,6 +408,38 @@ def test_a_guest_takes_the_files_in_output_along(backend: Path, monkeypatch: pyt
     asyncio.run(scenario())
 
 
+def test_a_guest_can_change_to_an_account(backend: Path) -> None:
+    async def scenario() -> None:
+        async with signed_in("moyu") as owner, browser() as guest:
+            await full_run(owner)
+            for url, name in (("/api/login", "moyu"), ("/api/register", "tim")):
+                await guest.post("/api/guest")
+                _, paper_id = await full_run(guest)
+                user = database.find_session(guest.cookies["session"])
+                assert user
+                database.add_note(user.id, "Loves penguins")
+                database.add_messages(user.id, [("user", "Hi")])
+                wrong = await guest.post("/api/login", json={"name": "moyu", "password": "wrong horse"})
+                assert wrong.status_code == 401
+                assert (await guest.get("/api/me")).json()["guest"] is True, "a wrong password changes nothing"
+
+                # a paper that still runs is stopped: the page of the account could not show it
+                assert (await guest.post("/api/papers", data={"topic": "Dogs"})).status_code == 200
+                answer = await guest.post(url, json={"name": name, "password": "correct horse"})
+                assert answer.status_code == 204
+                assert (await guest.get("/api/me")).json() == {"name": name, "guest": False}
+                assert paper_id in [paper["id"] for paper in (await guest.get("/api/library")).json()]
+                assert (await guest.get(f"/api/library/{paper_id}/download?format=pdf")).text == "pdf"
+                chat = (await guest.get("/api/chat")).json()
+                assert [note["text"] for note in chat["notes"]] == ["Loves penguins"]
+                assert chat["messages"] == [{"role": "user", "text": "Hi"}]
+                assert not (backend / "output" / paper_id).exists(), "the library has the files"
+                guest.cookies.clear()
+            assert len((await owner.get("/api/library")).json()) == 2
+
+    asyncio.run(scenario())
+
+
 def test_the_files_of_a_guest_go_after_a_day(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         async with browser() as guest, browser() as other:
