@@ -169,14 +169,23 @@ def get_run(paper_id: str, user: User) -> Run:
     return runs[paper_id]
 
 
+class Assets(StaticFiles):
+    """Makes the browser ask for changes every time, or a new page would come with the old styles and scripts."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 app = FastAPI(title="BS Paper Generator")
 OUTPUT.mkdir(exist_ok=True)
-app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
+app.mount("/assets", Assets(directory=ROOT / "assets"), name="assets")
 
 
 @app.get("/", include_in_schema=False)
 async def index() -> FileResponse:
-    return FileResponse(ROOT / "index.html")
+    return FileResponse(ROOT / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 def signed_in(session: Annotated[str, Cookie()] = "") -> User:

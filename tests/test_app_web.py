@@ -370,3 +370,13 @@ def test_a_guest_leaves_nothing_behind(backend: Path) -> None:
             assert len((await owner.get("/api/library")).json()) == 1
 
     asyncio.run(scenario())
+
+
+def test_a_new_version_is_not_hidden_by_the_browser_cache() -> None:
+    async def scenario() -> None:
+        async with browser() as client:
+            for url in ("/", "/assets/css/index.css", "/assets/js/index.js"):
+                answer = await client.get(url)
+                assert (answer.status_code, answer.headers["cache-control"]) == (200, "no-cache")
+
+    asyncio.run(scenario())

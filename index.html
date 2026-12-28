@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<header class="topbar">
+<header class="topbar" hidden>
   <div class="brand">
     <div class="seal" aria-hidden="true">BS</div>
     <h1>BS Paper Generator</h1>
@@ -147,21 +147,43 @@
 
 <!-- Shown until the backend knows who is there; the same form signs in and makes an account. -->
 <main class="signin" id="signin" hidden>
-  <form class="panel" id="signin-form">
-    <div class="seal" aria-hidden="true">BS</div>
-    <h2 id="signin-title">Sign in</h2>
-    <p id="signin-note"></p>
-    <label for="signin-name">Name</label>
-    <input id="signin-name" name="name" type="text" required maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false">
-    <label for="signin-password">Password</label>
-    <input id="signin-password" name="password" type="password" required maxlength="128" autocomplete="current-password">
-    <p class="signin-error" id="signin-error" role="alert"></p>
-    <button class="button button-primary" id="signin-send">Sign in</button>
-    <button class="signin-switch" id="signin-switch" type="button"></button>
-    <div class="signin-or" aria-hidden="true">or</div>
-    <button class="button button-ghost" id="signin-guest" type="button" aria-describedby="guest-note">Continue in guest mode</button>
-    <p class="guest-note" id="guest-note">No account needed. A guest can do everything, but the papers and the chat are deleted when you sign out, or after one day.</p>
-  </form>
+  <div class="signin-card">
+    <section class="signin-brand">
+      <div class="signin-logo"><div class="seal" aria-hidden="true">BS</div><strong>BS Paper Generator</strong></div>
+      <div class="cover" aria-hidden="true">
+        <b>Pigeons as Project Managers: A Randomized Controlled Trial</b>
+        <i>Quill Wafflequark and Ulla Mistbutton</i>
+        <div class="cover-columns">
+          <div><span></span></div>
+          <div><svg viewBox="0 0 100 62"><path d="M8 4v50h88" fill="none" stroke="currentColor" stroke-width="1.5"/><path class="cover-bar" d="M24 30h20v24H24zM60 14h20v40H60z"/><path d="M34 24v12M70 8v12" stroke="currentColor" stroke-width="1.5"/></svg><span></span></div>
+        </div>
+      </div>
+      <p class="signin-tagline">Serious research on absurd topics.</p>
+      <p>Type a topic. AI agents write the paper, review it and format it for Word and PDF.</p>
+    </section>
+    <form class="signin-form" id="signin-form">
+      <h2 class="visually-hidden" id="signin-title">Sign in</h2>
+      <div class="segmented" role="radiogroup" aria-label="Sign in or create an account">
+        <label><input type="radio" name="mode" value="login" checked>Sign in</label>
+        <label><input type="radio" name="mode" value="register">Create account</label>
+      </div>
+      <div class="field">
+        <label for="signin-name">Name</label>
+        <input id="signin-name" name="name" type="text" required maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="name-hint">
+        <small class="hint" id="name-hint" hidden>3 to 20 letters, digits, dots, hyphens or underscores</small>
+      </div>
+      <div class="field">
+        <label for="signin-password">Password</label>
+        <input id="signin-password" name="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="password-hint">
+        <small class="hint" id="password-hint" hidden>At least 8 characters</small>
+      </div>
+      <p class="signin-error" id="signin-error" role="alert"></p>
+      <button class="button button-primary" id="signin-send">Sign in</button>
+      <div class="signin-or" aria-hidden="true">or</div>
+      <button class="button button-ghost" id="signin-guest" type="button" aria-describedby="guest-note">Continue as guest</button>
+      <p class="guest-note" id="guest-note">No account needed. Your papers and chat are deleted when you sign out, or after one day.</p>
+    </form>
+  </div>
 </main>
 
 <main class="layout" id="generator" hidden>

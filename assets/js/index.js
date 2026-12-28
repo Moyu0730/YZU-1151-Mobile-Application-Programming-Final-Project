@@ -1046,8 +1046,8 @@ let isGuest = false;
 
 function showView(name) {
   for (const view of ["signin", "generator", "library", "assistant"]) $(`#${view}`).hidden = view !== name;
-  $(".views").hidden = $("#sign-out").hidden = name === "signin";
-  $("#guest-badge").hidden = !isGuest || name === "signin";
+  $(".topbar").hidden = name === "signin";
+  $("#guest-badge").hidden = !isGuest;
   document.querySelectorAll(".views button").forEach((b) => {
     if (b.dataset.view === name) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -1367,18 +1367,17 @@ $(".page-header .watermark").textContent = WATERMARK;
 updateOverall();
 
 // ---------- Account ----------
-let registering = false;
+const registering = () => $("input[name=mode]:checked").value === "register";
 
-function showSignIn(register) {
-  registering = register;
+function showSignIn() {
+  const register = registering();
   $("#signin-title").textContent = $("#signin-send").textContent = register ? "Create account" : "Sign in";
-  $("#signin-note").textContent = register ? "The name has 3 to 20 characters, the password at least 8." : "Every account has its own papers.";
-  $("#signin-switch").textContent = register ? "I have an account" : "Create an account";
+  $("#name-hint").hidden = $("#password-hint").hidden = !register;
   $("#signin-password").autocomplete = register ? "new-password" : "current-password";
   $("#signin-password").minLength = register ? 8 : 0;
   $("#signin-error").textContent = "";
 }
-$("#signin-switch").addEventListener("click", () => { showSignIn(!registering); $("#signin-name").focus(); });
+document.querySelectorAll("input[name=mode]").forEach((input) => input.addEventListener("change", showSignIn));
 
 async function signIn(url, credentials) {
   const buttons = [$("#signin-send"), $("#signin-guest")];
@@ -1398,7 +1397,7 @@ async function signIn(url, credentials) {
 }
 $("#signin-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  signIn(registering ? "/api/register" : "/api/login", Object.fromEntries(new FormData(event.target)));
+  signIn(registering() ? "/api/register" : "/api/login", { name: $("#signin-name").value, password: $("#signin-password").value });
 });
 $("#signin-guest").addEventListener("click", () => signIn("/api/guest"));
 
@@ -1416,7 +1415,7 @@ $("#sign-out").addEventListener("click", async () => {
   }
 });
 
-showSignIn(false);
+showSignIn();  // a reload may keep the choice
 fetch("/api/me").then(async (response) => {
   if (!response.ok) { showView("signin"); return; }
   const { name, guest } = await response.json();
