@@ -2,6 +2,7 @@
 
 import contextlib
 import logging
+import platform
 import re
 import shutil
 import subprocess
@@ -624,18 +625,20 @@ def build_document(paper: Paper) -> Any:
 
 def convert_to_pdf(docx_path: Path, pdf_path: Path) -> None:
     """Convert with Microsoft Word, which also fills the columns, or with LibreOffice when Word is not available."""
-    try:
-        word_layout.export_pdf(docx_path, pdf_path)
-        return
-    except Exception as error:  # no Word, or not on Windows: the paper is still complete, with some empty space
-        logger.warning("Columns not filled, Word layout failed: %s", error)
-    # docx2pdf fails in many ways when Word is missing; any failure falls through to LibreOffice.
-    with contextlib.suppress(Exception):
-        from docx2pdf import convert
-
-        convert(str(docx_path), str(pdf_path))
-        if pdf_path.is_file():
+    for fill in (True, False):  # not filled, the paper is still complete, with some empty space
+        try:
+            word_layout.export_pdf(docx_path, pdf_path, fill)
             return
+        except Exception as error:  # no Word, or not on Windows
+            logger.warning("Word failed (fill the columns: %s): %s", fill, error)
+    if platform.system() == "Darwin":  # on Windows docx2pdf takes over, and closes, the Word the user works in
+        # docx2pdf fails in many ways when Word is missing; any failure falls through to LibreOffice.
+        with contextlib.suppress(Exception):
+            from docx2pdf import convert
+
+            convert(str(docx_path), str(pdf_path), keep_active=True)
+            if pdf_path.is_file():
+                return
     soffice = shutil.which("soffice")
     if soffice is None:
         raise RuntimeError(

@@ -305,6 +305,20 @@ def test_missing_figure_raises(paper: Paper, tmp_path: Path) -> None:
         export_paper(paper, str(tmp_path / "out"))
 
 
+def test_failed_layout_exports_as_it_is_and_leaves_the_word_of_the_user_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_export(docx: Path, pdf: Path, fill: bool) -> None:
+        if fill:
+            raise RuntimeError("layout failed")
+        pdf.write_bytes(b"%PDF")
+
+    monkeypatch.setattr(word_layout, "export_pdf", fake_export)
+    monkeypatch.setattr("docx2pdf.convert", lambda *args, **options: pytest.fail("closes the Word of the user"))
+    exporter.convert_to_pdf(tmp_path / "a.docx", tmp_path / "a.pdf")
+    assert (tmp_path / "a.pdf").is_file()
+
+
 def test_pdf_falls_back_to_soffice_when_word_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
 

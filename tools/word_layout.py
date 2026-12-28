@@ -198,22 +198,32 @@ def _lay_out(word: Any, path: Path, scale: float = 1) -> _Layout:
     return layout
 
 
-def export_pdf(docx_path: Path, pdf_path: Path) -> None:
-    """Fill the columns of the Word file, save it and export the PDF; raise when Word is not available."""
+def _best_layout(word: Any, path: Path) -> Any:
+    layout = _lay_out(word, path)
+    for scale in (SMALLER, 1):  # back to the full size when smaller figures do not help
+        if not layout.has_short_tail():
+            break
+        layout.document.Close(DISCARD)
+        layout = _lay_out(word, path, scale)
+    return layout.document
+
+
+def export_pdf(docx_path: Path, pdf_path: Path, fill: bool = True) -> None:
+    """Fill the columns of the Word file, save it and export the PDF; raise when Word is not available.
+
+    Without `fill` the file is exported as it is.
+    """
     com, client = importlib.import_module("pythoncom"), importlib.import_module("win32com.client")
     com.CoInitialize()  # the export runs in a worker thread
     try:
         word = client.DispatchEx("Word.Application")  # a Word of its own, never the one the user works in
         try:
             word.Visible, word.DisplayAlerts = False, NO_ALERTS
-            layout = _lay_out(word, docx_path)
-            for scale in (SMALLER, 1):  # back to the full size when smaller figures do not help
-                if not layout.has_short_tail():
-                    break
-                layout.document.Close(DISCARD)
-                layout = _lay_out(word, docx_path, scale)
-            document = layout.document
-            document.Save()
+            if fill:
+                document = _best_layout(word, docx_path)
+                document.Save()
+            else:
+                document = word.Documents.Open(str(docx_path.resolve()), AddToRecentFiles=False)
             document.ExportAsFixedFormat(str(pdf_path.resolve()), PDF_FORMAT)
             document.Close(DISCARD)
         finally:
