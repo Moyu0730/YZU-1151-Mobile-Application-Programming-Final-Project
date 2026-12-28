@@ -125,12 +125,28 @@ def table_label(number: int) -> str:
 ABSURDITY = {
     "deadpan": "",
     "odd": (
-        "Let the study itself be strange: odd procedures, odd measurements and small incidents during the "
-        "experiment, all reported with a straight face."
+        "Let the study itself be strange: every paragraph holds one odd procedure, measurement or incident of the "
+        "experiment, reported with a completely straight face."
     ),
     "unhinged": (
-        "Go completely off the rails: absurd procedures, escalating incidents, authors who lose their composure and "
-        "wild conclusions. This replaces the serious voice you were told to use."
+        "The authors are losing their composure and it shows in every paragraph: outbursts, confessions, feuds between "
+        "the authors, laboratory disasters and wildly overconfident conclusions, in an openly comic voice. A reader "
+        "must notice in the first sentence that this is no normal paper."
+    ),
+}
+# The advisor's playful suggestions -> what the style writer is told; the same buttons as in assets/js/index.js.
+PLAYFUL = {
+    "Talk like a pirate": (
+        "A salty old pirate captain tells the whole section aloud. Every sentence is in thick pirate dialect: arr, "
+        "aye, ye, me hearties, be instead of is, ships, rum, treasure and curses of the sea."
+    ),
+    "Put a cat in every paragraph": (
+        "Every paragraph has a cat that does something concrete and disruptive to the study, a different mischief "
+        "each time."
+    ),
+    "Write it like a heated argument": (
+        "Two co-authors shout at each other through the whole section, in quoted turns: they interrupt, accuse and "
+        "insult each other's work, and give the findings only as ammunition. Neither ever agrees."
     ),
 }
 CAPITALS = "Write it all in capital letters"  # the suggestion the pipeline carries out itself, see write_section

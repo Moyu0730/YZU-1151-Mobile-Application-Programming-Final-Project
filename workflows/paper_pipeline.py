@@ -3,6 +3,7 @@
 import asyncio
 import contextvars
 import json
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import asdict, replace
@@ -11,18 +12,31 @@ from typing import Any, cast
 from agent_framework import Content, Message, RunContext, step, workflow
 
 from core import equation
-from core.paper import ABSURDITY, CAPITALS, Figure, Paper, Table, figure_label, table_label, title_case
+from core.paper import (
+    ABSTRACT_WORDS,
+    ABSURDITY,
+    CAPITALS,
+    PLAYFUL,
+    Figure,
+    Paper,
+    Table,
+    figure_label,
+    table_label,
+    title_case,
+)
 from core.progress import report
-from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, WRITERS
+from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, STYLE_WRITER, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
 from tools.checker import check_paper
-from tools.citation import CITATION, format_reference
+from tools.citation import CITATION, cited_numbers, format_reference
 from tools.exporter import capitals, export_paper
 from tools.fake_data import generate_fake_data
 from tools.image_input import load_image
 from workflows.outline_flow import outline_flow
 from workflows.review_flow import REVIEWER_NAMES, review_flow
 from workflows.writing_flow import writing_flow
+
+logger = logging.getLogger(__name__)
 
 # With a 200-word abstract these add up to about 1950 words, inside TOTAL_WORDS (1500-3000).
 SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "results": 350, "conclusion": 250}
@@ -62,13 +76,70 @@ def parse_reply(response: Any) -> Any:
     return json.loads(str(response.text).strip().removeprefix("```json").removesuffix("```"))
 
 
+def lost_facts(old: str, new: str) -> list[str]:
+    """What a restyled text lacks of the numbers, equations and citations the checker and the exporter need."""
+
+    def cited(text: str) -> set[int]:
+        return {number for citation in CITATION.findall(text) for number in cited_numbers(citation)}
+
+    lost = [
+        item
+        for pattern in (r"\d+(?:\.\d+)?", r"\${1,2}[^$\n]+\${1,2}")
+        for item in dict.fromkeys(re.findall(pattern, old))
+        if item not in re.findall(pattern, new)
+    ]
+    lost += [f"[{number}]" for number in sorted(cited(old) - cited(new))]
+    return lost + [f"no citation [{number}]" for number in sorted(cited(new) - cited(old))]
+
+
+async def restyle(section: str, text: str, styles: list[str]) -> str:
+    """Rewrite a finished text in a style. The section writers have too many rules to follow to be funny as well."""
+    agent = STYLE_WRITER
+    size = len(text.split())
+    # The whole paper must stay inside TOTAL_WORDS, so a section grows by a third at most.
+    shortest, longest = ABSTRACT_WORDS if section == "abstract" else (size * 2 // 3, size * 4 // 3)
+    prompt = "Style:\n" + "\n".join(styles)
+    prompt += f"\nLength: {(shortest + longest) // 2} words, never more than {longest}."
+    if section == "abstract":
+        prompt += " One paragraph."
+    prompt += f"\nThe {section} section:\n{text}"
+    problem = ""
+    for _ in range(3):
+        new = clean((await agent.run(prompt + problem)).text)
+        if section == "abstract":
+            new = " ".join(new.split())
+        words, lost = len(new.split()), lost_facts(text, new)
+        if shortest <= words <= longest and not lost:
+            return new
+        problem = f"\n\nYour last version had {words} words"
+        problem += f" and lacked {', '.join(lost)}" if lost else ""
+        problem += f". Correct that and keep the style:\n{new}"
+    logger.warning("The %s keeps its plain style; the last try: %s", section, problem.strip().splitlines()[0])
+    return text
+
+
+def clean(reply: Any) -> str:
+    # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
+    return re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(str(reply)))
+
+
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
+    """Write or revise a section, then give it the style the user or the advisor asked for."""
+    lines = [line.strip() for line in feedback.splitlines() if line.strip()]
+    styles = [PLAYFUL[line] for line in lines if line in PLAYFUL]
+    rest = [line for line in lines if line not in PLAYFUL and line != CAPITALS]
+    text = getattr(paper, section)
+    if rest or not lines:  # a style alone changes the text that is there
+        text = await draft_section(section, paper, "\n".join(rest))
+        if not styles and section not in ("title", "outline") and ABSURDITY[paper.absurdity]:
+            styles = [ABSURDITY[paper.absurdity]]
+    if styles:
+        text = await restyle(section, text, styles)
+    return capitals(text) if CAPITALS in lines else text
+
+
+async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     """Use the same writer for the initial draft and advisor revisions."""
-    lines = [line.strip() for line in feedback.splitlines()]
-    in_capitals = CAPITALS in lines
-    feedback = "\n".join(line for line in lines if line != CAPITALS).strip()
-    if in_capitals and not feedback:  # nothing for a writer to do
-        return capitals(getattr(paper, section))
     agent = WRITERS[section]
     prompt = f"Write only the {section} in English."
     if section in SECTION_WORDS:
@@ -129,20 +200,20 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
             f"\n{listed}"
         )
     prompt += "\nWrite statistics without spaces around the signs, such as M=5.21 and p<.001."
+    prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
+    # The style comes last: in front of the long paper the writers overlooked it.
     if tone := ABSURDITY[paper.absurdity]:
         prompt += f"\nTone: {tone} {KEEP_FACTS}"
     if feedback:
-        prompt += f"\nFollow the advisor feedback fully, also when it asks for a playful style. {KEEP_FACTS}"
-    prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
-    if feedback:
-        prompt += f"\nRevise the existing section using this advisor feedback: {feedback}"
+        prompt += (
+            "\nRewrite the existing section. Carry out every line of the advisor feedback so clearly that it shows in "
+            "every paragraph; a voice or style it asks for replaces the academic voice and any tone above. "
+            f"{KEEP_FACTS} The advisor feedback: {feedback}"
+        )
     response = await agent.run(prompt)
-    # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
-    text = re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(str(response.text)))
+    text = clean(response.text)
     if section == "abstract":  # printed as one paragraph
         text = " ".join(re.sub(rf"\s*{CITATION.pattern}", "", text).split())
-    if in_capitals:
-        return capitals(text)
     return title_case(text) if section == "title" else text
 
 

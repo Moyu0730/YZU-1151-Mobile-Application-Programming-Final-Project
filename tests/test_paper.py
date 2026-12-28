@@ -113,6 +113,7 @@ def test_web_preview_prints_the_same_strings() -> None:
     script = INDEX_JS.read_text(encoding="utf-8")
     shared = [WATERMARK, *HEADINGS.values(), paper_format.KEYWORDS_LABEL, paper_format.LIST_SEPARATOR]
     shared += [paper_format.FIGURE_LABEL, paper_format.TABLE_LABEL, paper_format.CAPITALS]
+    assert f"const PLAYFUL = [{', '.join(map(json.dumps, paper_format.PLAYFUL))}, CAPITALS];" in script
     page = INDEX_JS.parents[2].joinpath("index.html").read_text(encoding="utf-8")
     assert re.findall(r'name="absurdity" value="(\w+)"', page) == list(paper_format.ABSURDITY)
     for text in shared:

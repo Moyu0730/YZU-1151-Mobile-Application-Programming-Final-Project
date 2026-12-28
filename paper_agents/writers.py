@@ -9,7 +9,10 @@ from mcp_tools import MCP_TOOLS
 
 FAKE_JOURNAL_SERVER = next(tool for tool in MCP_TOOLS if tool.name == "fake_journal_server")
 # The page header already says the paper is fictional; the text itself reads as a real study.
-SERIOUS = "Write in a serious academic voice and never call the study fictional, humorous or invented. "
+SERIOUS = (
+    "Never call the study fictional or invented. Write in a serious academic voice, unless the prompt sets a tone or "
+    "the advisor asks for another style: then that style replaces it completely. "
+)
 
 WRITERS: dict[str, Agent[Any]] = {
     "title": Agent(
@@ -105,6 +108,21 @@ WRITERS: dict[str, Agent[Any]] = {
         default_options={"store": False},
     ),
 }
+
+STYLE_WRITER: Agent[Any] = Agent(
+    client,
+    name="StyleWriter",
+    instructions=(
+        "You are a comedy writer. You get one finished section of a mock research paper and the style it must have. "
+        "Rewrite every sentence in that style, boldly: nobody may mistake the result for normal academic prose, and "
+        "a half-hearted version is a failure. Keep the paragraphs in their order and about the same length. Keep "
+        "every number and statistic, every citation such as [2, 5], every label such as Figure 3 or Table 1, and "
+        "everything between $ signs character for character, with lines between $$ signs on a line of their own; "
+        "add no citations, figures or statistics. Never name a real person. "
+        "Return only the section text, no heading, no markdown."
+    ),
+    default_options={"store": False},
+)
 
 FIGURE_READER: Agent[Any] = Agent(
     client,

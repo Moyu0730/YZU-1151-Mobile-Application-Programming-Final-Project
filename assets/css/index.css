@@ -530,7 +530,7 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .topbar { padding: 10px 16px; }
   .brand h1 { display: none; }  /* no room beside the page buttons */
   .library { padding: 16px; }
-  .papers table { min-width: 900px; }
+  .papers table { min-width: 1200px; }
   .preview-panel { position: static; height: 85vh; padding: 12px; }
   .preview-panel.folded { height: auto; }
   dialog[open] { display: flex; }

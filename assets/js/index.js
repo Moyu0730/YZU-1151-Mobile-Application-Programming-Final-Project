@@ -8,7 +8,7 @@ const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
 const REVIEWERS = { strict: "Strict reviewer", savage: "Savage reviewer", off_topic: "Off-topic reviewer" };
 // One-click feedback. None of it asks for new numbers or sources: the checker and the fake data fix those.
-const CAPITALS = "Write it all in capital letters";  // done without a writer, see write_section in paper_pipeline.py
+const CAPITALS = "Write it all in capital letters";  // these four as in core/paper.py, see write_section in paper_pipeline.py
 const PLAYFUL = ["Talk like a pirate", "Put a cat in every paragraph", "Write it like a heated argument", CAPITALS];
 const SUGGESTIONS = {
   outline: ["Make it even more absurd", "Sharpen the research question", "Add a surprising hypothesis", "Give every section clearer points"],

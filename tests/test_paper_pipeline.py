@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from app_web import Run, drive, find_pipeline
-from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, SECTIONS, Figure, Paper
+from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, PLAYFUL, SECTIONS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
 READ = Figure("A Cloud in a Pot", "output/cloud.png", "method", "A cloud in a pot, the subject of the study.")
@@ -70,9 +70,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 assert [content.type for content in prompt.contents] == ["text", "data"]
                 item = {**asdict(READ), "caption": "A Cloud In A Pot"}  # the pipeline fixes it to APA title case
                 return SimpleNamespace(text=json.dumps({"figures": [item]}))
-            data, _, feedback = prompt.split("Paper: ", 1)[1].partition(
-                "\nRevise the existing section using this advisor feedback: "
-            )
+            data, _, revision = prompt.split("Paper: ", 1)[1].partition("\nRewrite the existing section.")
+            feedback = revision.partition("The advisor feedback: ")[2]
             paper = Paper.from_dict(json.loads(data))
             if self.name in ("title", "outline", "metadata"):
                 assert paper.figures == [READ]
@@ -232,9 +231,49 @@ def test_capital_letters_need_no_writer(monkeypatch: pytest.MonkeyPatch) -> None
     assert text == "SHORTER, p<.05"
     assert prompts[0].endswith("advisor feedback: Cut the repetition")
     assert "Tone:" not in prompts[0]
-    paper.absurdity = "unhinged"
-    asyncio.run(module.write_section("results", paper))
-    assert f"Tone: {ABSURDITY['unhinged']}" in prompts[1]
+
+
+def test_a_style_is_applied_after_the_writer(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    replies: list[str] = []
+
+    class FakeAgent:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        async def run(self, prompt: str) -> SimpleNamespace:
+            calls.append(self.name)
+            if self.name == "writer":
+                return SimpleNamespace(text="Naps help, p<.001 [2]. See $a$ now.")
+            assert prompt.startswith(f"Style:\n{expected_style}\n")
+            return SimpleNamespace(text=replies.pop(0))
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {"results": FakeAgent("writer")})
+    monkeypatch.setattr(module, "STYLE_WRITER", FakeAgent("style"))
+    paper = Paper(topic="Naps", results="Naps help, p<.001 [2]. See $a$ now.")
+
+    def write(feedback: str, *answers: str) -> str:
+        calls.clear()
+        replies[:] = answers
+        return str(asyncio.run(module.write_section("results", paper, feedback)))
+
+    good = "Arr, naps help, p<.001 [2]. See $a$ now."
+    expected_style = PLAYFUL["Talk like a pirate"]
+    assert write("Talk like a pirate", good) == good
+    assert calls == ["style"], "a style alone needs no writer"
+    lost = [
+        "Arr, naps help [2]. See $a$ now.",
+        "Arr, naps, p<.001 [3]. See $a$ now.",
+        "Arr, p<.001 [2]. See it now, ye.",
+    ]
+    assert write("Talk like a pirate", lost[0], good) == good, "a text that lost a fact is written again"
+    assert write("Talk like a pirate", *lost) == paper.results, "the plain text is better than a broken one"
+    assert write(f"Talk like a pirate\nShorter\n{CAPITALS}", good) == "ARR, NAPS HELP, p<.001 [2]. SEE $a$ NOW."
+    assert calls == ["writer", "style"]
+    paper.absurdity, expected_style = "unhinged", ABSURDITY["unhinged"]
+    assert write("", good) == good
+    assert calls == ["writer", "style"]
 
 
 @pytest.mark.parametrize(
