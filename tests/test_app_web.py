@@ -2,6 +2,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -423,11 +424,22 @@ def test_the_files_of_a_guest_go_after_a_day(backend: Path, monkeypatch: pytest.
     asyncio.run(scenario())
 
 
-def test_a_new_version_is_not_hidden_by_the_browser_cache() -> None:
-    async def scenario() -> None:
-        async with browser() as client:
-            for url in ("/", "/assets/css/index.css", "/assets/js/index.js"):
-                answer = await client.get(url)
-                assert (answer.status_code, answer.headers["cache-control"]) == (200, "no-cache")
+def test_a_new_version_is_not_hidden_by_the_browser_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("index.html", "assets/css/index.css", "assets/js/index.js"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(name), tmp_path / name)
+    monkeypatch.setattr(app_web, "ROOT", tmp_path)
 
-    asyncio.run(scenario())
+    async def addresses() -> list[str]:
+        async with browser() as client:
+            answer = await client.get("/")
+            assert answer.headers["cache-control"] == "no-cache"
+            found = re.findall(r'"(assets/[^"]+)"', answer.text)
+            assert [(await client.get(f"/{url}")).status_code for url in found] == [200, 200]
+            return found
+
+    style, script = asyncio.run(addresses())
+    os.utime(tmp_path / "assets/js/index.js", (1, 1))
+    new_style, new_script = asyncio.run(addresses())
+    assert style == new_style
+    assert script != new_script
