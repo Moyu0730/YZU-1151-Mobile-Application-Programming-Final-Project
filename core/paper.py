@@ -212,6 +212,7 @@ def title_case(text: str) -> str:
     """APA title case: minor words stay lowercase, every other word starts with a capital."""
     words: list[str] = []
     for word in text.split(" "):
-        starts = not words or words[-1].endswith(":")
+        # A period does not count: it mostly ends an abbreviation (U.S.).
+        starts = not words or re.search(r"[:?!\u2014]\W*$", words[-1])
         words.append(word.lower() if word.lower() in MINOR_WORDS and not starts else _capitalize(word))
     return " ".join(words)
