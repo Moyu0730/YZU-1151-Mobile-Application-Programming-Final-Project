@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from core import database
-from core.assistant import make_assistant
+from core.assistant import DELETED, STORED, make_assistant
 from core.database import User
 from core.errors import explain
 from core.main_agent import ROOT
@@ -454,13 +454,16 @@ async def ask(question: Question, user: SignedIn) -> StreamingResponse:
         raise HTTPException(422, f"The message must be 1 to {MAX_QUESTION_LENGTH} characters")
 
     async def stream() -> AsyncIterator[str]:
-        calls: set[str | None] = set()  # a call arrives in many pieces, one for every bit of its arguments
+        names: dict[str | None, str] = {}  # a call arrives in many pieces, and its result later
         try:
             async for update in make_assistant(user).run(text, stream=True):
                 for content in update.contents:
-                    if content.type == "function_call" and content.call_id not in calls:
-                        calls.add(content.call_id)
-                        yield json.dumps({"tool": content.name}) + "\n"
+                    if content.type == "function_call" and content.name:
+                        names[content.call_id] = content.name
+                    elif content.type == "function_result" and content.call_id in names:
+                        name = names[content.call_id]
+                        if name not in ("remember", "forget") or content.result in (STORED, DELETED):
+                            yield json.dumps({"tool": name}) + "\n"
                     elif content.type == "text" and content.text and content.merge_mode != "replace":
                         yield json.dumps({"text": content.text}) + "\n"
         except Exception as error:

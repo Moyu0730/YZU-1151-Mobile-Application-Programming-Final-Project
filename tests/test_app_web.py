@@ -335,6 +335,10 @@ def test_chat_streams_tools_text_and_errors(backend: Path, monkeypatch: pytest.M
         async def run(self, text: str, *, stream: bool) -> AsyncIterator[AgentResponseUpdate]:
             for piece in ("{", "}"):  # the AI service sends one call in pieces, each with its name
                 yield AgentResponseUpdate(contents=[Content.from_function_call("c", "list_my_papers", arguments=piece)])
+            yield AgentResponseUpdate(contents=[Content.from_function_result("c", result=[])])
+            for call_id, result in (("d", "Already stored"), ("e", "Stored")):  # only a real change is shown
+                yield AgentResponseUpdate(contents=[Content.from_function_call(call_id, "remember")])
+                yield AgentResponseUpdate(contents=[Content.from_function_result(call_id, result=result)])
             yield AgentResponseUpdate(contents=[Content.from_text(self.user.name, merge_mode="append")])
             yield AgentResponseUpdate(contents=[Content.from_text(self.user.name, merge_mode="replace")])
             if text == "fail":
@@ -348,6 +352,7 @@ def test_chat_streams_tools_text_and_errors(backend: Path, monkeypatch: pytest.M
             lines = (await client.post("/api/chat", json={"text": "fail"})).text.splitlines()
             assert [json.loads(line) for line in lines] == [
                 {"tool": "list_my_papers"},
+                {"tool": "remember"},
                 {"text": "moyu"},
                 {"error": "No luck\nAsk again.", "detail": "No luck\nGenerate the paper again."},
             ]

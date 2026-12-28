@@ -27,6 +27,7 @@ from core.database import User
 MAX_HISTORY = 30  # messages the model gets; the page shows all of them
 MAX_NOTES = 30
 MAX_NOTE_LENGTH = 300
+STORED, DELETED = "Stored", "Deleted"  # what remember and forget answer when they changed something
 READ_FIELDS = (
     "topic", "title", "abstract", "introduction", "related_work", "method", "results", "conclusion", "keywords",
 )  # fmt: skip
@@ -109,12 +110,12 @@ class AccountContext(ContextProvider):
             if len(notes) >= MAX_NOTES:
                 return "Not stored: the memory is full, forget a note first"
             database.add_note(user_id, note)
-            return "Stored"
+            return STORED
 
         @tool
         def forget(note_id: Annotated[int, Field(description="The number of the note")]) -> str:
             """Delete a note that is wrong or that the user wants gone."""
-            return "Deleted" if database.delete_note(user_id, note_id) else "There is no such note"
+            return DELETED if database.delete_note(user_id, note_id) else "There is no such note"
 
         return [list_my_papers, read_my_paper, remember, forget]
 
