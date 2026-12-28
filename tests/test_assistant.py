@@ -59,6 +59,7 @@ def test_tools_reach_only_the_papers_of_the_account(users: tuple[User, User]) ->
 def test_notes_reach_the_next_chat(users: tuple[User, User]) -> None:
     moyu, tim = users
     assert call(moyu, "remember", note="Loves penguins") == "Stored"
+    assert call(moyu, "remember", note="loves penguins") == "Already stored"
     assert call(moyu, "remember", note="x" * (assistant.MAX_NOTE_LENGTH + 1)).startswith("Not stored")
     (note,) = database.list_notes(moyu.id)
     assert call(tim, "forget", note_id=note["id"]) == "There is no such note"
