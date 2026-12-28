@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
     salt BLOB NOT NULL,
-    password BLOB NOT NULL             -- scrypt hash
+    password BLOB NOT NULL,            -- scrypt hash; empty for a guest, which no password matches
+    guest INTEGER NOT NULL DEFAULT 0   -- deleted with everything it made when its sign-in ends
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,            -- hash of the cookie, so the file alone lets nobody in
@@ -78,12 +79,16 @@ CREATE TABLE IF NOT EXISTS files (
 
 
 SESSION_SECONDS = 30 * 24 * 3600
+GUEST_SECONDS = 24 * 3600
+# Columns that tables made by an older version lack.
+ADDED = {"papers": "user_id INTEGER REFERENCES users(id)", "users": "guest INTEGER NOT NULL DEFAULT 0"}
 
 
 @dataclass(frozen=True)
 class User:
     id: int
     name: str
+    guest: bool = False
 
 
 @contextmanager
@@ -92,9 +97,10 @@ def _connect() -> Iterator[sqlite3.Connection]:
     with closing(sqlite3.connect(PATH)) as connection:
         connection.row_factory = sqlite3.Row
         connection.executescript(SCHEMA)
-        if "user_id" not in {row["name"] for row in connection.execute("PRAGMA table_info(papers)")}:
-            with contextlib.suppress(sqlite3.OperationalError):  # another request has just added it
-                connection.execute("ALTER TABLE papers ADD COLUMN user_id INTEGER REFERENCES users(id)")
+        for table, column in ADDED.items():
+            if column.split()[0] not in {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}:
+                with contextlib.suppress(sqlite3.OperationalError):  # another request has just added it
+                    connection.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
         connection.execute("PRAGMA foreign_keys = ON")
         with connection:
             yield connection
@@ -133,29 +139,51 @@ def check_user(name: str, password: str) -> User | None:
     return User(row["id"], row["name"])
 
 
+def _insert_session(db: sqlite3.Connection, user_id: int | None, seconds: float) -> str:
+    token = secrets.token_urlsafe(32)
+    db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (_hash_token(token), user_id, time.time() + seconds))
+    db.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
+    _delete_guests(db)
+    return token
+
+
+def _delete_guests(db: sqlite3.Connection) -> None:
+    """Delete the guests whose sign-in has ended, with everything they made."""
+    gone = "SELECT id FROM users WHERE guest AND id NOT IN (SELECT user_id FROM sessions)"
+    db.execute(f"DELETE FROM papers WHERE user_id IN ({gone})")  # noqa: S608 - no input; an older table has no cascade
+    db.execute(f"DELETE FROM users WHERE id IN ({gone})")  # noqa: S608 - no input
+
+
 def open_session(user: User) -> str:
     """Sign the user in; return the secret token for the cookie."""
-    token = secrets.token_urlsafe(32)
     with _connect() as db:
-        db.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
-        db.execute(
-            "INSERT INTO sessions VALUES (?, ?, ?)", (_hash_token(token), user.id, time.time() + SESSION_SECONDS)
-        )
-    return token
+        return _insert_session(db, user.id, SESSION_SECONDS)
+
+
+def open_guest_session() -> str:
+    """Make a guest and sign it in. Papers without an owner stay for the first real account."""
+    name = f"Guest {secrets.token_hex(4)}"  # nobody can register this name: it has a space
+    with _connect() as db:
+        user_id = db.execute(
+            "INSERT INTO users (name, salt, password, guest) VALUES (?, x'', x'', 1)", (name,)
+        ).lastrowid
+        return _insert_session(db, user_id, GUEST_SECONDS)
 
 
 def find_session(token: str) -> User | None:
     with _connect() as db:
         row = db.execute(
-            "SELECT users.id, name FROM sessions JOIN users ON users.id = user_id WHERE token = ? AND expires > ?",
+            "SELECT users.id, name, guest FROM sessions JOIN users ON users.id = user_id"
+            " WHERE token = ? AND expires > ?",
             (_hash_token(token), time.time()),
         ).fetchone()
-    return row and User(row["id"], row["name"])
+    return row and User(row["id"], row["name"], bool(row["guest"]))
 
 
 def close_session(token: str) -> None:
     with _connect() as db:
         db.execute("DELETE FROM sessions WHERE token = ?", (_hash_token(token),))
+        _delete_guests(db)
 
 
 def add_messages(user_id: int, messages: list[tuple[str, str]]) -> None:

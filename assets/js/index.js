@@ -1042,9 +1042,12 @@ const LEVELS = { deadpan: "Deadpan", odd: "Odd", unhinged: "Unhinged" };
 let papers = [];  // as the backend lists them
 let sorting = { key: "created", down: true };
 
+let isGuest = false;
+
 function showView(name) {
   for (const view of ["signin", "generator", "library", "assistant"]) $(`#${view}`).hidden = view !== name;
   $(".views").hidden = $("#sign-out").hidden = name === "signin";
+  $("#guest-badge").hidden = !isGuest || name === "signin";
   document.querySelectorAll(".views button").forEach((b) => {
     if (b.dataset.view === name) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -1377,27 +1380,34 @@ function showSignIn(register) {
 }
 $("#signin-switch").addEventListener("click", () => { showSignIn(!registering); $("#signin-name").focus(); });
 
-$("#signin-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = $("#signin-send");
-  button.disabled = true;
+async function signIn(url, credentials) {
+  const buttons = [$("#signin-send"), $("#signin-guest")];
+  buttons.forEach((button) => { button.disabled = true; });
   try {
-    const response = await fetch(registering ? "/api/register" : "/api/login", {
+    const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+      body: credentials && JSON.stringify(credentials),
     });
     if (response.ok) { location.reload(); return; }  // a fresh page: nothing of the last user stays in it
     $("#signin-error").textContent = await failure(response, "The sign-in failed");
   } catch {
     $("#signin-error").textContent = "The program does not answer. Start app_web.py again.";
   }
-  button.disabled = false;
+  buttons.forEach((button) => { button.disabled = false; });
+}
+$("#signin-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  signIn(registering ? "/api/register" : "/api/login", Object.fromEntries(new FormData(event.target)));
 });
+$("#signin-guest").addEventListener("click", () => signIn("/api/guest"));
 
 $("#sign-out").addEventListener("click", async () => {
   const button = $("#sign-out");
-  if ($("#generate").disabled && button.textContent === "Sign out") { button.textContent = "Stop the paper?"; return; }  // the second click does
+  if (button.textContent === "Sign out" && ($("#generate").disabled || isGuest)) {  // the second click does
+    button.textContent = isGuest ? "Delete my papers?" : "Stop the paper?";
+    return;
+  }
   try {
     await fetch("/api/logout", { method: "POST" });
     location.reload();
@@ -1409,7 +1419,8 @@ $("#sign-out").addEventListener("click", async () => {
 showSignIn(false);
 fetch("/api/me").then(async (response) => {
   if (!response.ok) { showView("signin"); return; }
-  const { name } = await response.json();
+  const { name, guest } = await response.json();
+  isGuest = guest;
   $("#sign-out").title = `Signed in as ${name}`;
   showView("generator");
 }, () => showView("signin"));

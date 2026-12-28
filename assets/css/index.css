@@ -59,7 +59,7 @@
   --bad-soft: color-mix(in srgb, var(--bad) 12%, var(--surface));
 }
 * { box-sizing: border-box; }
-main[hidden], .views[hidden], #sign-out[hidden], .chips[hidden] { display: none !important; }  /* over the display of .layout and .library */
+main[hidden], .views[hidden], #sign-out[hidden], .guest-badge[hidden], .chips[hidden] { display: none !important; }  /* over the display of .layout and .library */
 /* Every font gets the same letter height, so a font change keeps the layout. */
 body { margin: 0; font-family: var(--ui-font); color: var(--ink); background: var(--paper); line-height: 1.6;
        font-size-adjust: ex-height 0.53; }
@@ -247,6 +247,11 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .signin-error:empty { display: none; }
 .signin-switch { display: block; margin: 14px auto 0; padding: 4px 8px; border: 0; background: none; color: var(--accent); font-size: 14px; cursor: pointer; }
 .signin-switch:hover { text-decoration: underline; }
+.signin-or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--muted); font-size: 13px; }
+.signin-or::before, .signin-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#signin-guest { width: 100%; padding: 11px; font-size: 15px; }
+.signin .guest-note { margin: 10px 0 0; font-size: 13px; }
+.guest-badge { padding: 2px 10px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; }
 #sign-out { padding: 6px 12px; font-size: 14px; white-space: nowrap; }
 
 /* Assistant: the frame of the Library, narrower */
@@ -560,9 +565,10 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .controls-side { border-right: 0; border-bottom: 1px solid var(--line); }
   .palettes { grid-template-columns: repeat(4, 1fr); }
   .layout { grid-template-columns: 1fr; padding: 16px; }
-  .topbar { gap: 8px; padding: 10px 12px; }
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
   .views button { padding: 5px 9px; font-size: 13px; }
   #sign-out { padding: 6px 9px; font-size: 13px; }
+  .guest-badge { display: none; }
   .brand { display: none; }  /* no room beside the page buttons */
   .views { margin-right: auto; }
   .library { padding: 16px; }

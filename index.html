@@ -27,6 +27,7 @@
       <path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>
     </svg>
   </button>
+  <span class="guest-badge" id="guest-badge" title="Your papers and chat are deleted when you sign out, or after one day" hidden>Guest</span>
   <button id="sign-out" class="button button-ghost" type="button" hidden>Sign out</button>
 </header>
 
@@ -157,6 +158,9 @@
     <p class="signin-error" id="signin-error" role="alert"></p>
     <button class="button button-primary" id="signin-send">Sign in</button>
     <button class="signin-switch" id="signin-switch" type="button"></button>
+    <div class="signin-or" aria-hidden="true">or</div>
+    <button class="button button-ghost" id="signin-guest" type="button" aria-describedby="guest-note">Continue in guest mode</button>
+    <p class="guest-note" id="guest-note">No account needed. A guest can do everything, but the papers and the chat are deleted when you sign out, or after one day.</p>
   </form>
 </main>
 

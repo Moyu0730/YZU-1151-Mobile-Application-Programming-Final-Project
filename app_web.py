@@ -188,12 +188,10 @@ def signed_in(session: Annotated[str, Cookie()] = "") -> User:
 SignedIn = Annotated[User, Depends(signed_in)]  # every endpoint but the page and the sign-in itself takes one
 
 
-def start_session(user: User) -> Response:
+def start_session(token: str, seconds: int = database.SESSION_SECONDS) -> Response:
     response = Response(status_code=204)
     # No "secure": the page is served over plain http, to this computer only.
-    response.set_cookie(
-        "session", database.open_session(user), max_age=database.SESSION_SECONDS, httponly=True, samesite="strict"
-    )
+    response.set_cookie("session", token, max_age=seconds, httponly=True, samesite="strict")
     return response
 
 
@@ -205,7 +203,7 @@ def register(credentials: Credentials) -> Response:
         raise HTTPException(422, f"The password must be 8 to {MAX_PASSWORD_LENGTH} characters")
     if (user := database.add_user(credentials.name, credentials.password)) is None:
         raise HTTPException(409, "This name is taken. Choose another one, or sign in.")
-    return start_session(user)
+    return start_session(database.open_session(user))
 
 
 # shortcut: no limit on wrong passwords, add one when the server listens on more than 127.0.0.1
@@ -213,7 +211,12 @@ def register(credentials: Credentials) -> Response:
 def login(credentials: Credentials) -> Response:
     if (user := database.check_user(credentials.name, credentials.password)) is None:
         raise HTTPException(401, "The name or the password is wrong")
-    return start_session(user)
+    return start_session(database.open_session(user))
+
+
+@app.post("/api/guest", status_code=204)
+def guest() -> Response:
+    return start_session(database.open_guest_session(), database.GUEST_SECONDS)
 
 
 @app.post("/api/logout", status_code=204)
@@ -228,8 +231,8 @@ async def logout(session: Annotated[str, Cookie()] = "") -> Response:
 
 
 @app.get("/api/me")
-def me(user: SignedIn) -> dict[str, str]:
-    return {"name": user.name}
+def me(user: SignedIn) -> dict[str, str | bool]:
+    return {"name": user.name, "guest": user.guest}
 
 
 @app.get("/output/{name:path}")

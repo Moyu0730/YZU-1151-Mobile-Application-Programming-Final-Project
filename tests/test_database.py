@@ -66,6 +66,12 @@ def test_a_library_from_before_accounts_goes_to_the_first_one(library: Path) -> 
             "starred INTEGER NOT NULL DEFAULT 0, content TEXT NOT NULL)"
         )
         db.execute("INSERT INTO papers VALUES ('a', 'Cats', 'T', 'odd', 1, NULL, 1, '{}')")
+    guest = database.find_session(guest_token := database.open_guest_session())
+    assert guest
+    assert database.list_papers(guest.id) == [], "a guest does not take the papers without an owner"
+    database.save_paper(guest.id, "g", 1, Paper(topic="Dogs").to_dict(), [], [], {"paper.pdf": b"pdf"})
+    database.close_session(guest_token)
+    assert database.load_file(guest.id, "g", "paper.pdf") is None
     first, second = database.add_user("moyu", "correct horse"), database.add_user("tim", "correct horse")
     assert first
     assert second
@@ -91,3 +97,16 @@ def test_secrets_are_stored_as_hashes(library: Path) -> None:
     data = library.read_bytes()
     assert b"correct horse" not in data
     assert token.encode() not in data
+
+
+def test_a_guest_ends_after_a_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    guest = database.find_session(database.open_guest_session())
+    user = database.check_user("moyu", "correct horse")
+    assert guest
+    assert guest.guest
+    assert user
+    database.add_note(guest.id, "Loves penguins")
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + database.GUEST_SECONDS + 1)
+    database.open_session(user)
+    assert database.list_notes(guest.id) == []

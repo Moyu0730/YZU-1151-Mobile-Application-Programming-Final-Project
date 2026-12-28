@@ -236,7 +236,7 @@ def test_a_broken_library_does_not_lose_the_paper(backend: Path, monkeypatch: py
 
 
 def test_every_endpoint_needs_a_sign_in(backend: Path) -> None:
-    open_paths = {"/", "/api/register", "/api/login", "/api/logout"}
+    open_paths = {"/", "/api/register", "/api/login", "/api/guest", "/api/logout"}
 
     async def scenario() -> None:
         async with browser() as client:
@@ -257,7 +257,7 @@ def test_every_endpoint_needs_a_sign_in(backend: Path) -> None:
 def test_accounts(backend: Path) -> None:
     async def scenario() -> None:
         async with signed_in("Moyu") as client, browser() as other:
-            assert (await client.get("/api/me")).json() == {"name": "Moyu"}
+            assert (await client.get("/api/me")).json() == {"name": "Moyu", "guest": False}
             for name, password, status in (
                 ("ab", "long enough", 422),
                 ("tim", "short", 422),
@@ -348,5 +348,25 @@ def test_chat_streams_tools_text_and_errors(backend: Path, monkeypatch: pytest.M
                 {"text": "moyu"},
                 {"error": "No luck\nAsk again.", "detail": "No luck\nGenerate the paper again."},
             ]
+
+    asyncio.run(scenario())
+
+
+def test_a_guest_leaves_nothing_behind(backend: Path) -> None:
+    async def scenario() -> None:
+        async with signed_in("moyu") as owner, browser() as guest, browser() as other:
+            await full_run(owner)
+            for client in (guest, other):
+                assert (await client.post("/api/guest")).status_code == 204
+            assert (await guest.get("/api/me")).json()["guest"] is True
+            assert (await guest.get("/api/library")).json() == []
+            _, paper_id = await full_run(guest)
+            user = database.find_session(guest.cookies["session"])
+            assert user
+            await guest.post("/api/logout")
+            assert database.load_paper(user.id, paper_id) is None
+            assert database.check_user(user.name, "") is None
+            assert (await other.get("/api/me")).status_code == 200, "another guest stays"
+            assert len((await owner.get("/api/library")).json()) == 1
 
     asyncio.run(scenario())
