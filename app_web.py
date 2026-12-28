@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+import shutil
 import sqlite3
 import time
 import uuid
@@ -50,6 +51,7 @@ class Run:
     topic: str = ""
     id: str = ""  # a run without one is not stored in the library
     user_id: int = 0
+    guest: bool = False
     session: str = ""  # the token of the sign-in that started it; signing out stops the run
     task: asyncio.Task[None] | None = None  # also keeps the running pipeline from being garbage-collected
     content: dict[str, Any] = field(default_factory=dict)  # the latest Paper.to_dict()
@@ -117,6 +119,28 @@ async def store(run: Run, error: str | None = None) -> None:
         run.send("log", {"message": "The paper could not be added to the Library"})
 
 
+def remember_files(run: Run) -> None:
+    """Note what a guest's run left in output/, so it can be deleted with the guest, even after a restart."""
+    paths = [OUTPUT / run.id, *(ROOT / figure["path"] for figure in run.content["figures"])]
+    paths += [ROOT / path for path in run.files.values()]
+    database.add_outputs(run.user_id, {str(path): path.stat().st_mtime_ns for path in paths if path.exists()})
+
+
+def delete_guest_files() -> None:
+    """Delete what the guests that are gone left in output/. A file open in Word is tried again next time."""
+    for name, modified in database.outputs_without_user().items():
+        path = Path(name)
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            elif path.is_file() and path.stat().st_mtime_ns == modified:  # else a newer paper has taken the name
+                path.unlink()
+        except OSError:
+            logger.warning("%s cannot be deleted yet", path)
+        else:
+            database.forget_output(name)
+
+
 async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
     """Run the pipeline, pausing at every advisor request until the page answers it."""
     listener.set(run.send)  # report() calls reach this run live; drive() is its own task, so it stays local
@@ -159,6 +183,8 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
         raise
     finally:
         run.finished = True
+        if run.guest:
+            remember_files(run)
 
 
 def get_run(paper_id: str, user: User) -> Run:
@@ -198,6 +224,7 @@ SignedIn = Annotated[User, Depends(signed_in)]  # every endpoint but the page an
 
 
 def start_session(token: str, seconds: int = database.SESSION_SECONDS) -> Response:
+    delete_guest_files()  # of guests whose day is over
     response = Response(status_code=204)
     # No "secure": the page is served over plain http, to this computer only.
     response.set_cookie("session", token, max_age=seconds, httponly=True, samesite="strict")
@@ -230,10 +257,18 @@ def guest() -> Response:
 
 @app.post("/api/logout", status_code=204)
 async def logout(session: Annotated[str, Cookie()] = "") -> Response:
-    for run in runs.values():  # nobody could answer its reviews any more, and it blocks the next paper
-        if run.task and session and run.session == session:
-            run.task.cancel()
+    # Nobody could answer the reviews of a running paper any more, and it blocks the next one.
+    stopped = [run for run in runs.values() if session and run.session == session and not run.finished]
+    running = [run.task for run in stopped if run.task]
+    for task in running:
+        task.cancel()
+    await asyncio.gather(*running, return_exceptions=True)
+    for run in stopped:  # a task that is cancelled before its first step never reaches the end of drive()
+        run.finished = True
+        if run.guest:
+            await asyncio.to_thread(remember_files, run)
     await asyncio.to_thread(database.close_session, session)
+    await asyncio.to_thread(delete_guest_files)
     response = Response(status_code=204)
     response.delete_cookie("session")
     return response
@@ -300,7 +335,7 @@ async def create_paper(
         path.write_bytes(data)
         paper.figures.append(Figure(caption="", path=path.relative_to(ROOT).as_posix()))
 
-    runs[paper_id] = run = Run(topic, paper_id, user.id, session, content=paper.to_dict())
+    runs[paper_id] = run = Run(topic, paper_id, user.id, user.guest, session, content=paper.to_dict())
     run.task = asyncio.create_task(drive(run, pipeline, paper))
     return {"id": paper_id, "name": topic_name(topic)}
 

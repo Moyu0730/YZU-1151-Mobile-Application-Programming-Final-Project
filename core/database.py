@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS notes (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     text TEXT NOT NULL                 -- what the assistant remembers about the user
 );
+CREATE TABLE IF NOT EXISTS outputs (   -- files of guests outside this database; kept until they are deleted too
+    path TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    modified INTEGER NOT NULL          -- another paper may take the name later
+);
 CREATE TABLE IF NOT EXISTS papers (
     id TEXT PRIMARY KEY,
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- NULL: made before there were accounts
@@ -162,12 +167,33 @@ def open_session(user: User) -> str:
 
 def open_guest_session() -> str:
     """Make a guest and sign it in. Papers without an owner stay for the first real account."""
-    name = f"Guest {secrets.token_hex(4)}"  # nobody can register this name: it has a space
+    user_id = secrets.randbits(53)  # SQLite gives the number of a deleted row to the next one, with all that has it
     with _connect() as db:
-        user_id = db.execute(
-            "INSERT INTO users (name, salt, password, guest) VALUES (?, x'', x'', 1)", (name,)
-        ).lastrowid
+        db.execute(  # nobody can register this name: it has a space
+            "INSERT INTO users (id, name, salt, password, guest) VALUES (?, ?, x'', x'', 1)",
+            (user_id, f"Guest {user_id:x}"),
+        )
         return _insert_session(db, user_id, GUEST_SECONDS)
+
+
+def add_outputs(user_id: int, files: dict[str, int]) -> None:
+    """Remember files of a guest with the time each was modified."""
+    with _connect() as db:
+        db.executemany(
+            "INSERT OR REPLACE INTO outputs VALUES (?, ?, ?)", [(path, user_id, time) for path, time in files.items()]
+        )
+
+
+def outputs_without_user() -> dict[str, int]:
+    """The files of the guests that are gone."""
+    with _connect() as db:
+        rows = db.execute("SELECT path, modified FROM outputs WHERE user_id NOT IN (SELECT id FROM users)").fetchall()
+    return {row["path"]: row["modified"] for row in rows}
+
+
+def forget_output(path: str) -> None:
+    with _connect() as db:
+        db.execute("DELETE FROM outputs WHERE path = ?", (path,))
 
 
 def find_session(token: str) -> User | None:

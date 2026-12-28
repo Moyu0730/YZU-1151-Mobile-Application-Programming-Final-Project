@@ -1,12 +1,14 @@
 """Run the four paper stages for the web backend."""
 
 import asyncio
+import contextlib
 import contextvars
 import json
 import logging
 import re
 from collections.abc import Callable
 from dataclasses import asdict, replace
+from pathlib import Path
 from typing import Any, cast
 
 from agent_framework import Content, Message, RunContext, step, workflow
@@ -307,6 +309,13 @@ async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
     return (score, verdict, comments.strip()) if comments.strip() else (score, "", verdict)
 
 
+def delete_export(export: asyncio.Task[tuple[str, str]]) -> None:
+    if not export.cancelled() and not export.exception():
+        for path in export.result():
+            with contextlib.suppress(OSError):
+                Path(path).unlink()
+
+
 @step
 async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str]:
     await report(ctx, "stage", {"stage": "export", "state": "running"})
@@ -321,7 +330,12 @@ async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str
         )
 
     await report(ctx, "agent", {"agent": "exporter", "state": "running"})
-    paths = await asyncio.to_thread(export_paper, paper)
+    export = asyncio.create_task(asyncio.to_thread(export_paper, paper))
+    try:
+        paths = await asyncio.shield(export)
+    except asyncio.CancelledError:  # the thread goes on, but nobody will get its files
+        export.add_done_callback(delete_export)
+        raise
     await report(ctx, "agent", {"agent": "exporter", "state": "done"})
     await report(ctx, "stage", {"stage": "export", "state": "done"})
     return paths

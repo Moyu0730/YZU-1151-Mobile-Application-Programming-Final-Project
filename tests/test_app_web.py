@@ -1,8 +1,10 @@
 import asyncio
 import io
 import json
+import os
 import shutil
 import sqlite3
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -368,6 +370,55 @@ def test_a_guest_leaves_nothing_behind(backend: Path) -> None:
             assert database.check_user(user.name, "") is None
             assert (await other.get("/api/me")).status_code == 200, "another guest stays"
             assert len((await owner.get("/api/library")).json()) == 1
+
+    asyncio.run(scenario())
+
+
+def test_a_guest_takes_the_files_in_output_along(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    output = backend / "output"
+    output.mkdir()
+    monkeypatch.setattr(app_web, "find_pipeline", lambda: make_pipeline(output))
+
+    async def scenario() -> None:
+        async with signed_in("moyu") as owner, browser() as guest:
+            _, kept = await full_run(owner)
+            await owner.post("/api/logout")
+            assert (output / kept / "figure_1.png").is_file(), "only a guest is deleted"
+            for name in ("paper.docx", "paper.pdf"):
+                (output / name).rename(output / f"my {name}")
+
+            await guest.post("/api/guest")
+            await full_run(guest)
+            (output / "paper.pdf").write_text("a newer paper with the same name")
+            os.utime(output / "paper.pdf", (1, 1))
+            await guest.post("/api/logout")
+            assert {path.name for path in output.iterdir()} == {kept, "my paper.docx", "my paper.pdf", "paper.pdf"}
+
+            await guest.post("/api/guest")  # signs out while the outline waits for the advisor
+            files = [("figure", ("cat.png", PNG, "image/png"))]
+            stopped = (await guest.post("/api/papers", data={"topic": "Cats"}, files=files)).json()["id"]
+            assert (output / stopped).is_dir()
+            await guest.post("/api/logout")
+            assert not (output / stopped).exists()
+            await guest.post("/api/guest")
+            assert (await guest.post("/api/papers", data={"topic": "Dogs"})).status_code == 200, "nothing blocks it"
+            await guest.post("/api/logout")
+
+    asyncio.run(scenario())
+
+
+def test_the_files_of_a_guest_go_after_a_day(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        async with browser() as guest, browser() as other:
+            await guest.post("/api/guest")
+            _, paper_id = await full_run(guest)
+            monkeypatch.setattr(app_web, "runs", {})  # the program was restarted
+            now = time.time()
+            monkeypatch.setattr(time, "time", lambda: now + database.GUEST_SECONDS + 1)
+            assert (backend / "output" / paper_id).is_dir()
+            await other.post("/api/guest")
+            assert not (backend / "output" / paper_id).exists()
+            assert database.outputs_without_user() == {}
 
     asyncio.run(scenario())
 

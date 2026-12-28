@@ -1,9 +1,11 @@
 import asyncio
 import contextvars
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import asdict
 from importlib import import_module
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -294,3 +296,41 @@ def test_reads_the_score(monkeypatch: pytest.MonkeyPatch, reply: str, expected: 
     module = import_module("workflows.paper_pipeline")
     monkeypatch.setattr(module, "REVIEWERS", [Reviewer()])
     assert asyncio.run(module.review_paper("strict", Paper(topic="Clouds"))) == expected
+
+
+def test_an_export_nobody_waits_for_leaves_no_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_module("workflows.paper_pipeline")
+    started, go_on = threading.Event(), threading.Event()
+    docx, pdf = tmp_path / "a.docx", tmp_path / "a.pdf"
+
+    def slow_export(paper: Paper) -> tuple[str, str]:
+        started.set()
+        go_on.wait(5)
+        docx.write_text("docx")
+        pdf.write_text("pdf")
+        return str(docx), str(pdf)
+
+    async def no_report(*_: object) -> None:
+        pass
+
+    monkeypatch.setattr(module, "check_paper", lambda paper: [])
+    monkeypatch.setattr(module, "report", no_report)
+    monkeypatch.setattr(module, "export_paper", slow_export)
+
+    async def scenario() -> None:
+        task = asyncio.create_task(module.export_approved_paper(Paper(topic="x"), None))
+        await asyncio.to_thread(started.wait, 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        go_on.set()
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+            if pdf.exists():
+                break
+        await asyncio.sleep(0.05)
+        assert not docx.exists()
+        assert not pdf.exists()
+
+    asyncio.run(scenario())
+    assert started.is_set()
