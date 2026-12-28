@@ -330,7 +330,8 @@ def test_chat_streams_tools_text_and_errors(backend: Path, monkeypatch: pytest.M
             self.user = user
 
         async def run(self, text: str, *, stream: bool) -> AsyncIterator[AgentResponseUpdate]:
-            yield AgentResponseUpdate(contents=[Content.from_function_call("c", "list_my_papers", arguments="{}")])
+            for piece in ("{", "}"):  # the AI service sends one call in pieces, each with its name
+                yield AgentResponseUpdate(contents=[Content.from_function_call("c", "list_my_papers", arguments=piece)])
             yield AgentResponseUpdate(contents=[Content.from_text(self.user.name, merge_mode="append")])
             yield AgentResponseUpdate(contents=[Content.from_text(self.user.name, merge_mode="replace")])
             if text == "fail":

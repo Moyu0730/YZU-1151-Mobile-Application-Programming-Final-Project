@@ -395,10 +395,12 @@ async def ask(question: Question, user: SignedIn) -> StreamingResponse:
         raise HTTPException(422, f"The message must be 1 to {MAX_QUESTION_LENGTH} characters")
 
     async def stream() -> AsyncIterator[str]:
+        calls: set[str | None] = set()  # a call arrives in many pieces, one for every bit of its arguments
         try:
             async for update in make_assistant(user).run(text, stream=True):
                 for content in update.contents:
-                    if content.type == "function_call" and content.name:  # later pieces only carry the arguments
+                    if content.type == "function_call" and content.call_id not in calls:
+                        calls.add(content.call_id)
                         yield json.dumps({"tool": content.name}) + "\n"
                     elif content.type == "text" and content.text and content.merge_mode != "replace":
                         yield json.dumps({"text": content.text}) + "\n"
