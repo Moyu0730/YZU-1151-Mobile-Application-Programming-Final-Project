@@ -133,7 +133,7 @@ def delete_guest_files() -> None:
         try:
             if path.is_dir():
                 shutil.rmtree(path)
-            elif path.is_file() and path.stat().st_mtime_ns == modified:  # else a newer paper has taken the name
+            elif path.is_file() and path.stat().st_mtime_ns == modified:  # else edited by the user, or a newer paper
                 path.unlink()
         except OSError:
             logger.warning("%s cannot be deleted yet", path)

@@ -1446,7 +1446,7 @@ function agree(title, text, action) {
 $("#sign-out").addEventListener("click", async () => {
   $("#account-menu").hidePopover();
   if (isGuest) {
-    if (!await agree("End guest mode?", "Your papers, chat and notes will be deleted. To keep them, sign in or create an account first.", "Delete and leave")) return;
+    if (!await agree("End guest mode?", "Your papers, chat and notes will be deleted. To keep them, sign in or create an account first. A file you changed yourself stays in the output folder.", "Delete and leave")) return;
   } else if ($("#generate").disabled) {
     if (!await agree("Stop the paper?", "A paper is still being generated. Signing out stops it, and it will not be in your Library.", "Stop and sign out")) return;
   }
