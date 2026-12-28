@@ -100,6 +100,7 @@ function renderChecks(checks) {
 
 // The backend explains a refusal in "detail" (for example, another paper is still being generated).
 async function failure(response, action) {
+  if (response.status === 401) showView("signin");
   const detail = await response.json().then((body) => body.detail, () => null);
   return typeof detail === "string" ? detail
     : `${action}\nThe program had a problem of its own (HTTP ${response.status}).\nTry again. If it keeps happening, the window of app_web.py shows the details.`;
@@ -1042,26 +1043,30 @@ let papers = [];  // as the backend lists them
 let sorting = { key: "created", down: true };
 
 function showView(name) {
-  for (const view of ["generator", "library"]) $(`#${view}`).hidden = view !== name;
+  for (const view of ["signin", "generator", "library", "assistant"]) $(`#${view}`).hidden = view !== name;
+  $(".views").hidden = $("#sign-out").hidden = name === "signin";
   document.querySelectorAll(".views button").forEach((b) => {
     if (b.dataset.view === name) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
   if (name === "library") loadLibrary();
+  else if (name === "assistant") loadChat();
   else if (paper) renderPaper();  // it may have changed while the page was hidden
 }
 document.querySelectorAll(".views button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
 
-// One request to the library; undefined after an error, which the user has seen by then.
-async function askLibrary(path, options) {
+// One request to the backend; undefined after an error, which the user has seen by then.
+async function request(url, options) {
   try {
-    const response = await fetch(LIBRARY + path, options);
+    const response = await fetch(url, options);
     if (response.ok) return await response.json();
-    showError(await failure(response, "The library did not answer"));
+    showError(await failure(response, "The program did not answer"));
   } catch (error) {
-    showError("The library cannot be reached\nThe page gets no answer from the program.\nStart app_web.py again, then reload the page.", String(error));
+    showError("The program cannot be reached\nThe page gets no answer from the program.\nStart app_web.py again, then reload the page.", String(error));
   }
 }
+
+const askLibrary = (path, options) => request(LIBRARY + path, options);
 
 async function loadLibrary() {
   const found = await askLibrary("");
@@ -1215,6 +1220,104 @@ async function openRecord(item) {
   $("#record-title").focus();
 }
 
+// ---------- Assistant ----------
+const CHAT = "/api/chat";
+const TOOL_TEXT = { list_my_papers: "Looked through your library", read_my_paper: "Read a paper", remember: "Took a note", forget: "Removed a note" };
+const QUESTIONS = ["Suggest three topics I would like", "Which of my papers scored best, and why?", "What do the reviewers keep complaining about?"];
+
+function addMessage(role, text) {
+  const node = el("div", `message message-${role}`, text);
+  $("#chat").append(node);
+  $("#chat").scrollTop = $("#chat").scrollHeight;
+  return node;
+}
+
+function renderNotes(notes) {
+  $("#notes-title").textContent = `Remembers ${notes.length} ${notes.length === 1 ? "thing" : "things"} about you`;
+  $("#notes").replaceChildren(...notes.map(({ id, text }) => {
+    const item = el("li", "", text);
+    const remove = el("button", "", "\u00d7");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Forget: ${text}`);
+    remove.addEventListener("click", async () => { await request(`/api/notes/${id}`, { method: "DELETE" }); loadChat(); });
+    item.append(remove);
+    return item;
+  }));
+}
+
+async function loadChat() {
+  if ($("#ask").disabled) return;  // an answer is being written
+  const found = await request(CHAT);
+  if (!found) return;
+  renderNotes(found.notes);
+  $("#questions").hidden = found.messages.length > 0;
+  $("#chat-clear").disabled = !found.messages.length;
+  $("#chat").replaceChildren();
+  if (!found.messages.length) $("#chat").append(el("p", "no-papers", "Ask for topics, or about the papers in your Library."));
+  found.messages.forEach(({ role, text }) => addMessage(role, text));
+}
+
+async function askAssistant(question) {
+  $("#ask").disabled = $("#chat-clear").disabled = true;
+  $("#questions").hidden = true;
+  $("#chat .no-papers")?.remove();
+  addMessage("user", question);
+  const waiting = addMessage("tool", "Thinking\u2026");
+  let bubble = null;
+  let problem = null;
+  const show = ({ tool, text, error, detail }) => {
+    if (error) problem = new Error(error, { cause: detail });
+    if (tool) { bubble = null; addMessage("tool", TOOL_TEXT[tool] ?? tool); $("#chat").append(waiting); }
+    if (text) {
+      bubble ??= addMessage("assistant", "");
+      waiting.remove();
+      bubble.append(text);
+    }
+    $("#chat").scrollTop = $("#chat").scrollHeight;
+  };
+  try {
+    const response = await fetch(CHAT, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: question }) });
+    if (!response.ok) throw new Error(await failure(response, "The assistant did not answer"));
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "";
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      const lines = (rest + part.value).split("\n");
+      rest = lines.pop();
+      lines.forEach((line) => show(JSON.parse(line)));
+    }
+    if (problem) throw problem;
+  } catch (error) {
+    $("#question").value ||= question;  // an answer that failed is not stored, so the question can be sent again
+    showError(error instanceof TypeError ? "The assistant cannot be reached\nThe page gets no answer from the program.\nStart app_web.py again, then ask again." : error.message, String(error.cause ?? error));
+  } finally {
+    waiting.remove();
+    $("#ask").disabled = $("#chat-clear").disabled = false;
+  }
+  const found = problem ? null : await request(CHAT);
+  if (found) renderNotes(found.notes);  // it may have taken one
+}
+
+$("#chat-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = $("#question").value.trim();
+  if (!question || $("#ask").disabled) return;
+  $("#question").value = "";
+  askAssistant(question);
+});
+// Enter sends, Shift+Enter starts a new line; an Enter that picks a word of an input method does neither.
+$("#question").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  $("#chat-form").requestSubmit();
+});
+$("#chat-clear").addEventListener("click", async () => { if (await request(CHAT, { method: "DELETE" })) loadChat(); });
+$("#questions").append(...QUESTIONS.map((question) => {
+  const chip = el("button", "chip", question);
+  chip.type = "button";
+  chip.addEventListener("click", () => askAssistant(question));
+  return chip;
+}));
+
 $("#figure").addEventListener("change", (event) => {
   const picked = [...event.target.files];
   event.target.value = "";  // so the same file can be picked again after it was removed
@@ -1259,3 +1362,54 @@ controls.addEventListener("reset", () => {
 
 $(".page-header .watermark").textContent = WATERMARK;
 updateOverall();
+
+// ---------- Account ----------
+let registering = false;
+
+function showSignIn(register) {
+  registering = register;
+  $("#signin-title").textContent = $("#signin-send").textContent = register ? "Create account" : "Sign in";
+  $("#signin-note").textContent = register ? "The name has 3 to 20 characters, the password at least 8." : "Every account has its own papers.";
+  $("#signin-switch").textContent = register ? "I have an account" : "Create an account";
+  $("#signin-password").autocomplete = register ? "new-password" : "current-password";
+  $("#signin-password").minLength = register ? 8 : 0;
+  $("#signin-error").textContent = "";
+}
+$("#signin-switch").addEventListener("click", () => { showSignIn(!registering); $("#signin-name").focus(); });
+
+$("#signin-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("#signin-send");
+  button.disabled = true;
+  try {
+    const response = await fetch(registering ? "/api/register" : "/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+    });
+    if (response.ok) { location.reload(); return; }  // a fresh page: nothing of the last user stays in it
+    $("#signin-error").textContent = await failure(response, "The sign-in failed");
+  } catch {
+    $("#signin-error").textContent = "The program does not answer. Start app_web.py again.";
+  }
+  button.disabled = false;
+});
+
+$("#sign-out").addEventListener("click", async () => {
+  const button = $("#sign-out");
+  if ($("#generate").disabled && button.textContent === "Sign out") { button.textContent = "Stop the paper?"; return; }  // the second click does
+  try {
+    await fetch("/api/logout", { method: "POST" });
+    location.reload();
+  } catch {
+    showError("You are still signed in\nThe page gets no answer from the program.\nStart app_web.py again, then sign out.");
+  }
+});
+
+showSignIn(false);
+fetch("/api/me").then(async (response) => {
+  if (!response.ok) { showView("signin"); return; }
+  const { name } = await response.json();
+  $("#sign-out").title = `Signed in as ${name}`;
+  showView("generator");
+}, () => showView("signin"));

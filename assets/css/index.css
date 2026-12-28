@@ -59,7 +59,7 @@
   --bad-soft: color-mix(in srgb, var(--bad) 12%, var(--surface));
 }
 * { box-sizing: border-box; }
-main[hidden] { display: none !important; }  /* over the display of .layout and .library */
+main[hidden], .views[hidden], #sign-out[hidden], .chips[hidden] { display: none !important; }  /* over the display of .layout and .library */
 /* Every font gets the same letter height, so a font change keeps the layout. */
 body { margin: 0; font-family: var(--ui-font); color: var(--ink); background: var(--paper); line-height: 1.6;
        font-size-adjust: ex-height 0.53; }
@@ -235,6 +235,39 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .round summary { margin-bottom: 8px; font-weight: 600; cursor: pointer; }
 .sent-back, .record-error { margin: 0 0 10px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 14px; white-space: pre-line; }
 .record-error { background: var(--bad-soft); color: var(--bad); }
+
+/* Sign-in */
+.signin { display: grid; place-items: center; min-height: 70vh; padding: 20px; }
+.signin .panel { width: min(400px, 100%); padding: 32px; }
+.signin .seal { width: 52px; height: 52px; margin: 0 auto 14px; font-size: 25px; }
+.signin h2 { margin: 0; font-size: 22px; text-align: center; }
+.signin p { margin: 4px 0 20px; color: var(--muted); font-size: 14px; text-align: center; }
+.signin input { width: 100%; margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.signin .signin-error { margin: 0 0 12px; color: var(--bad); white-space: pre-line; }
+.signin-error:empty { display: none; }
+.signin-switch { display: block; margin: 14px auto 0; padding: 4px 8px; border: 0; background: none; color: var(--accent); font-size: 14px; cursor: pointer; }
+.signin-switch:hover { text-decoration: underline; }
+#sign-out { padding: 6px 12px; font-size: 14px; white-space: nowrap; }
+
+/* Assistant: the frame of the Library, narrower */
+#assistant { max-width: 960px; }
+#assistant .panel { height: 100%; min-height: 60vh; }
+#chat-clear { padding: 5px 12px; font-size: 13px; }
+.chat { flex: 1; min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
+.message { max-width: 80%; padding: 9px 14px; border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
+.message-assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); }
+.message-tool { align-self: flex-start; padding: 2px 10px; border-radius: 99px; background: var(--chip); color: var(--muted); font-size: 12px; }
+#assistant .chips { margin: 12px 0 0; }
+.chat-form { display: flex; gap: 10px; margin-top: 12px; }
+.chat-form textarea { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); resize: none; }
+.chat-form .button { width: auto; min-width: 90px; }
+.notes { margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+.notes summary { cursor: pointer; }
+.notes ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; max-height: 20vh; overflow: auto; list-style: none; }
+.notes li { padding: 3px 4px 3px 11px; border-radius: 12px; background: var(--chip); color: var(--ink); }
+.notes li button { padding: 0 7px; border: 0; background: none; color: var(--muted); font-family: var(--sans); cursor: pointer; }
+.notes li button:hover { color: var(--bad); }
 
 /* Compose */
 label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px; }
@@ -527,8 +560,11 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .controls-side { border-right: 0; border-bottom: 1px solid var(--line); }
   .palettes { grid-template-columns: repeat(4, 1fr); }
   .layout { grid-template-columns: 1fr; padding: 16px; }
-  .topbar { padding: 10px 16px; }
-  .brand h1 { display: none; }  /* no room beside the page buttons */
+  .topbar { gap: 8px; padding: 10px 12px; }
+  .views button { padding: 5px 9px; font-size: 13px; }
+  #sign-out { padding: 6px 9px; font-size: 13px; }
+  .brand { display: none; }  /* no room beside the page buttons */
+  .views { margin-right: auto; }
   .library { padding: 16px; }
   .papers table { min-width: 1200px; }
   .preview-panel { position: static; height: 85vh; padding: 12px; }

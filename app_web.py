@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 import sqlite3
 import time
 import uuid
@@ -14,12 +15,14 @@ from urllib.parse import quote
 
 import uvicorn
 from agent_framework import FunctionalWorkflow
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from core import database
+from core.assistant import make_assistant
+from core.database import User
 from core.errors import explain
 from core.main_agent import ROOT
 from core.paper import ABSURDITY, Figure, Paper
@@ -33,6 +36,8 @@ logger = logging.getLogger(__name__)
 OUTPUT = ROOT / "output"
 PIPELINE_NAME = "paper_pipeline"
 MAX_TOPIC_LENGTH = 120  # same as the topic box in index.html
+MAX_PASSWORD_LENGTH = 128
+MAX_QUESTION_LENGTH = 2000  # same as the chat box in index.html
 MAX_FIGURE_BYTES = 10 * 1024 * 1024
 MAX_FIGURES = 5  # same as assets/js/index.js
 FIGURE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
@@ -44,6 +49,9 @@ class Run:
 
     topic: str = ""
     id: str = ""  # a run without one is not stored in the library
+    user_id: int = 0
+    session: str = ""  # the token of the sign-in that started it; signing out stops the run
+    task: asyncio.Task[None] | None = None  # also keeps the running pipeline from being garbage-collected
     content: dict[str, Any] = field(default_factory=dict)  # the latest Paper.to_dict()
     reviews: list[list[dict[str, Any]]] = field(default_factory=list)  # of every round
     send_backs: list[dict[str, Any]] = field(default_factory=list)
@@ -61,6 +69,15 @@ class Run:
 
 class Star(BaseModel):
     starred: bool
+
+
+class Credentials(BaseModel):
+    name: str
+    password: str
+
+
+class Question(BaseModel):
+    text: str
 
 
 class Decision(BaseModel):
@@ -91,7 +108,7 @@ async def store(run: Run, error: str | None = None) -> None:
 
     def save() -> None:
         files = {name: path.read_bytes() for name, path in paths.items() if path.is_file()}
-        database.save_paper(run.id, time.time(), run.content, run.reviews, run.send_backs, files, error)
+        database.save_paper(run.user_id, run.id, time.time(), run.content, run.reviews, run.send_backs, files, error)
 
     try:
         await asyncio.to_thread(save)
@@ -144,8 +161,8 @@ async def drive(run: Run, pipeline: FunctionalWorkflow, paper: Paper) -> None:
         run.finished = True
 
 
-def get_run(paper_id: str) -> Run:
-    if paper_id not in runs:
+def get_run(paper_id: str, user: User) -> Run:
+    if paper_id not in runs or runs[paper_id].user_id != user.id:
         raise HTTPException(
             404, "This paper is no longer known\nThe program was probably restarted.\nGenerate the paper again."
         )
@@ -155,8 +172,6 @@ def get_run(paper_id: str) -> Run:
 app = FastAPI(title="BS Paper Generator")
 OUTPUT.mkdir(exist_ok=True)
 app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
-app.mount("/output", StaticFiles(directory=OUTPUT), name="output")
-tasks: set[asyncio.Task[None]] = set()  # keeps running pipelines from being garbage-collected
 
 
 @app.get("/", include_in_schema=False)
@@ -164,11 +179,76 @@ async def index() -> FileResponse:
     return FileResponse(ROOT / "index.html")
 
 
+def signed_in(session: Annotated[str, Cookie()] = "") -> User:
+    if (user := database.find_session(session)) is None:
+        raise HTTPException(401, "You are signed out\nThe sign-in has ended.\nSign in again.")
+    return user
+
+
+SignedIn = Annotated[User, Depends(signed_in)]  # every endpoint but the page and the sign-in itself takes one
+
+
+def start_session(user: User) -> Response:
+    response = Response(status_code=204)
+    # No "secure": the page is served over plain http, to this computer only.
+    response.set_cookie(
+        "session", database.open_session(user), max_age=database.SESSION_SECONDS, httponly=True, samesite="strict"
+    )
+    return response
+
+
+@app.post("/api/register", status_code=204)
+def register(credentials: Credentials) -> Response:
+    if not re.fullmatch(r"[\w.-]{3,20}", credentials.name):
+        raise HTTPException(422, "The name must be 3 to 20 letters, digits, dots, hyphens or underscores")
+    if not 8 <= len(credentials.password) <= MAX_PASSWORD_LENGTH:
+        raise HTTPException(422, f"The password must be 8 to {MAX_PASSWORD_LENGTH} characters")
+    if (user := database.add_user(credentials.name, credentials.password)) is None:
+        raise HTTPException(409, "This name is taken. Choose another one, or sign in.")
+    return start_session(user)
+
+
+# shortcut: no limit on wrong passwords, add one when the server listens on more than 127.0.0.1
+@app.post("/api/login", status_code=204)
+def login(credentials: Credentials) -> Response:
+    if (user := database.check_user(credentials.name, credentials.password)) is None:
+        raise HTTPException(401, "The name or the password is wrong")
+    return start_session(user)
+
+
+@app.post("/api/logout", status_code=204)
+async def logout(session: Annotated[str, Cookie()] = "") -> Response:
+    for run in runs.values():  # nobody could answer its reviews any more, and it blocks the next paper
+        if run.task and session and run.session == session:
+            run.task.cancel()
+    await asyncio.to_thread(database.close_session, session)
+    response = Response(status_code=204)
+    response.delete_cookie("session")
+    return response
+
+
+@app.get("/api/me")
+def me(user: SignedIn) -> dict[str, str]:
+    return {"name": user.name}
+
+
+@app.get("/output/{name:path}")
+def output_file(name: str, user: SignedIn) -> FileResponse:
+    """A figure of a paper this user generates; nothing else in the folder can be read."""
+    path = f"output/{name}"
+    figures = {figure["path"] for run in runs.values() if run.user_id == user.id for figure in run.content["figures"]}
+    if path not in figures or not (ROOT / path).is_file():
+        raise HTTPException(404, "This figure does not exist")
+    return FileResponse(ROOT / path)
+
+
 @app.post("/api/papers")
 async def create_paper(
+    user: SignedIn,
     topic: Annotated[str, Form()],
     figure: Annotated[list[UploadFile] | None, File()] = None,
     absurdity: Annotated[str, Form()] = "deadpan",
+    session: Annotated[str, Cookie()] = "",
 ) -> dict[str, str]:
     topic = topic.strip()
     if not topic or len(topic) > MAX_TOPIC_LENGTH:
@@ -208,16 +288,14 @@ async def create_paper(
         path.write_bytes(data)
         paper.figures.append(Figure(caption="", path=path.relative_to(ROOT).as_posix()))
 
-    runs[paper_id] = run = Run(topic, paper_id, paper.to_dict())
-    task = asyncio.create_task(drive(run, pipeline, paper))
-    tasks.add(task)
-    task.add_done_callback(tasks.discard)
+    runs[paper_id] = run = Run(topic, paper_id, user.id, session, content=paper.to_dict())
+    run.task = asyncio.create_task(drive(run, pipeline, paper))
     return {"id": paper_id, "name": topic_name(topic)}
 
 
 @app.get("/api/papers/{paper_id}/events")
-async def events(paper_id: str) -> StreamingResponse:
-    run = get_run(paper_id)
+async def events(paper_id: str, user: SignedIn) -> StreamingResponse:
+    run = get_run(paper_id, user)
 
     async def stream() -> AsyncIterator[str]:
         while True:
@@ -230,8 +308,8 @@ async def events(paper_id: str) -> StreamingResponse:
 
 
 @app.post("/api/papers/{paper_id}/responses")
-async def respond(paper_id: str, decision: Decision) -> dict[str, bool]:
-    run = get_run(paper_id)
+async def respond(paper_id: str, decision: Decision, user: SignedIn) -> dict[str, bool]:
+    run = get_run(paper_id, user)
     if decision.request_id not in run.pending:
         raise HTTPException(
             409,
@@ -243,8 +321,8 @@ async def respond(paper_id: str, decision: Decision) -> dict[str, bool]:
 
 
 @app.get("/api/papers/{paper_id}/download")
-def download(paper_id: str, format: Literal["docx", "pdf"]) -> FileResponse:
-    run = get_run(paper_id)
+def download(paper_id: str, format: Literal["docx", "pdf"], user: SignedIn) -> FileResponse:
+    run = get_run(paper_id, user)
     path = run.files.get(format)
     if path is None or not Path(path).is_file():
         raise HTTPException(
@@ -258,13 +336,13 @@ def missing_paper() -> HTTPException:
 
 
 @app.get("/api/library")
-def library() -> list[dict[str, Any]]:
-    return [{**paper, "file_name": topic_name(paper["topic"])} for paper in database.list_papers()]
+def library(user: SignedIn) -> list[dict[str, Any]]:
+    return [{**paper, "file_name": topic_name(paper["topic"])} for paper in database.list_papers(user.id)]
 
 
 @app.get("/api/library/{paper_id}")
-def library_paper(paper_id: str) -> dict[str, Any]:
-    if (found := database.load_paper(paper_id)) is None:
+def library_paper(paper_id: str, user: SignedIn) -> dict[str, Any]:
+    if (found := database.load_paper(user.id, paper_id)) is None:
         raise missing_paper()
     for number, figure in enumerate(found["paper"]["figures"], start=1):  # output/ keeps only the latest papers
         figure["path"] = f"api/library/{paper_id}/files/{figure_name(number, figure['path'])}"
@@ -272,16 +350,16 @@ def library_paper(paper_id: str) -> dict[str, Any]:
 
 
 @app.get("/api/library/{paper_id}/files/{name}")
-def library_file(paper_id: str, name: str) -> Response:
-    if (found := database.load_file(paper_id, name)) is None:
+def library_file(paper_id: str, name: str, user: SignedIn) -> Response:
+    if (found := database.load_file(user.id, paper_id, name)) is None:
         raise missing_paper()
     data, media_type, _ = found
     return Response(data, media_type=media_type)
 
 
 @app.get("/api/library/{paper_id}/download")
-def library_download(paper_id: str, format: Literal["docx", "pdf"]) -> Response:
-    if (found := database.load_file(paper_id, f"paper.{format}")) is None:
+def library_download(paper_id: str, format: Literal["docx", "pdf"], user: SignedIn) -> Response:
+    if (found := database.load_file(user.id, paper_id, f"paper.{format}")) is None:
         raise missing_paper()
     data, media_type, topic = found
     name = quote(f"{topic_name(topic)}.{format}")
@@ -291,16 +369,59 @@ def library_download(paper_id: str, format: Literal["docx", "pdf"]) -> Response:
 
 
 @app.patch("/api/library/{paper_id}")
-def star(paper_id: str, change: Star) -> dict[str, bool]:
-    if not database.star_paper(paper_id, change.starred):
+def star(paper_id: str, change: Star, user: SignedIn) -> dict[str, bool]:
+    if not database.star_paper(user.id, paper_id, change.starred):
         raise missing_paper()
     return {"ok": True}
 
 
 @app.delete("/api/library/{paper_id}")
-def delete(paper_id: str) -> dict[str, bool]:
-    if not database.delete_paper(paper_id):
+def delete(paper_id: str, user: SignedIn) -> dict[str, bool]:
+    if not database.delete_paper(user.id, paper_id):
         raise missing_paper()
+    return {"ok": True}
+
+
+@app.get("/api/chat")
+def chat(user: SignedIn) -> dict[str, Any]:
+    return {"messages": database.list_messages(user.id), "notes": database.list_notes(user.id)}
+
+
+@app.post("/api/chat")
+async def ask(question: Question, user: SignedIn) -> StreamingResponse:
+    """Stream the answer as one JSON object per line: {"tool"}, {"text"} pieces, or {"error", "detail"}."""
+    text = question.text.strip()
+    if not text or len(text) > MAX_QUESTION_LENGTH:
+        raise HTTPException(422, f"The message must be 1 to {MAX_QUESTION_LENGTH} characters")
+
+    async def stream() -> AsyncIterator[str]:
+        try:
+            async for update in make_assistant(user).run(text, stream=True):
+                for content in update.contents:
+                    if content.type == "function_call" and content.name:  # later pieces only carry the arguments
+                        yield json.dumps({"tool": content.name}) + "\n"
+                    elif content.type == "text" and content.text and content.merge_mode != "replace":
+                        yield json.dumps({"text": content.text}) + "\n"
+        except Exception as error:
+            logger.exception("The assistant failed")
+            message = explain(error)
+            for verb, ask_verb in (("generate", "ask"), ("Generate", "Ask")):
+                message = message.replace(f"{verb} the paper again", f"{ask_verb} again")
+            yield json.dumps({"error": message, "detail": str(error)}) + "\n"
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache"})
+
+
+@app.delete("/api/chat")
+def clear_chat(user: SignedIn) -> dict[str, bool]:
+    database.clear_messages(user.id)
+    return {"ok": True}
+
+
+@app.delete("/api/notes/{note_id}")
+def delete_note(note_id: int, user: SignedIn) -> dict[str, bool]:
+    if not database.delete_note(user.id, note_id):
+        raise HTTPException(404, "This note was already deleted\nReload the page.")
     return {"ok": True}
 
 

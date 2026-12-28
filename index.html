@@ -17,15 +17,17 @@
     <div class="seal" aria-hidden="true">BS</div>
     <h1>BS Paper Generator</h1>
   </div>
-  <nav class="views" aria-label="Pages">
+  <nav class="views" aria-label="Pages" hidden>
     <button type="button" data-view="generator" aria-current="page">Generator</button>
     <button type="button" data-view="library">Library</button>
+    <button type="button" data-view="assistant">Assistant</button>
   </nav>
   <button class="button button-ghost icon-button" type="button" popovertarget="controls" aria-label="Control Panel" title="Control Panel">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
       <path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>
     </svg>
   </button>
+  <button id="sign-out" class="button button-ghost" type="button" hidden>Sign out</button>
 </header>
 
 <!-- The checked options are the defaults; Reset returns to them. -->
@@ -142,7 +144,23 @@
   </div>
 </form>
 
-<main class="layout" id="generator">
+<!-- Shown until the backend knows who is there; the same form signs in and makes an account. -->
+<main class="signin" id="signin" hidden>
+  <form class="panel" id="signin-form">
+    <div class="seal" aria-hidden="true">BS</div>
+    <h2 id="signin-title">Sign in</h2>
+    <p id="signin-note"></p>
+    <label for="signin-name">Name</label>
+    <input id="signin-name" name="name" type="text" required maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="signin-password">Password</label>
+    <input id="signin-password" name="password" type="password" required maxlength="128" autocomplete="current-password">
+    <p class="signin-error" id="signin-error" role="alert"></p>
+    <button class="button button-primary" id="signin-send">Sign in</button>
+    <button class="signin-switch" id="signin-switch" type="button"></button>
+  </form>
+</main>
+
+<main class="layout" id="generator" hidden>
   <div class="col">
     <section class="panel" id="topic-panel" aria-labelledby="compose-title">
       <div class="panel-head">
@@ -303,6 +321,23 @@
       </table>
       <p class="no-papers" id="no-papers" hidden></p>
     </div>
+  </section>
+</main>
+
+<!-- Chat with core/assistant.py about the papers of the account. -->
+<main class="library" id="assistant" hidden>
+  <section class="panel" aria-labelledby="assistant-title">
+    <div class="panel-head">
+      <h2 id="assistant-title">Assistant</h2>
+      <button class="button button-ghost" id="chat-clear" type="button">Clear chat</button>
+    </div>
+    <details class="notes"><summary id="notes-title"></summary><ul id="notes"></ul></details>
+    <div class="chat" id="chat" role="log" aria-label="Chat" tabindex="0"></div>
+    <div class="chips" id="questions"></div>
+    <form class="chat-form" id="chat-form">
+      <textarea id="question" rows="2" maxlength="2000" required placeholder="Ask about your papers or for a new topic" aria-label="Message"></textarea>
+      <button class="button button-primary" id="ask">Send</button>
+    </form>
   </section>
 </main>
 

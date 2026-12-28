@@ -1,10 +1,16 @@
-"""The paper library: every generated paper with its reviews, send-backs and files, in one SQLite file."""
+"""One SQLite file: the accounts, and for each its papers with reviews, send-backs and files, chat and notes."""
 
+import contextlib
+import hashlib
+import hmac
 import json
 import mimetypes
+import secrets
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -13,8 +19,31 @@ PATH = Path(__file__).resolve().parent.parent / "papers.db"  # git-ignored: ever
 # auto_vacuum gives the space of a deleted paper back; it only counts before the first table is made.
 SCHEMA = """
 PRAGMA auto_vacuum = FULL;
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    salt BLOB NOT NULL,
+    password BLOB NOT NULL             -- scrypt hash
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,            -- hash of the cookie, so the file alone lets nobody in
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,                -- user or assistant
+    text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL                 -- what the assistant remembers about the user
+);
 CREATE TABLE IF NOT EXISTS papers (
     id TEXT PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- NULL: made before there were accounts
     topic TEXT NOT NULL,
     title TEXT NOT NULL,
     absurdity TEXT NOT NULL,
@@ -48,18 +77,127 @@ CREATE TABLE IF NOT EXISTS files (
 """
 
 
+SESSION_SECONDS = 30 * 24 * 3600
+
+
+@dataclass(frozen=True)
+class User:
+    id: int
+    name: str
+
+
 @contextmanager
 def _connect() -> Iterator[sqlite3.Connection]:
     """A connection whose changes are all kept, or none of them after an error."""
     with closing(sqlite3.connect(PATH)) as connection:
         connection.row_factory = sqlite3.Row
         connection.executescript(SCHEMA)
+        if "user_id" not in {row["name"] for row in connection.execute("PRAGMA table_info(papers)")}:
+            with contextlib.suppress(sqlite3.OperationalError):  # another request has just added it
+                connection.execute("ALTER TABLE papers ADD COLUMN user_id INTEGER REFERENCES users(id)")
         connection.execute("PRAGMA foreign_keys = ON")
         with connection:
             yield connection
 
 
+def _hash_password(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def add_user(name: str, password: str) -> User | None:
+    """Make an account, or return None when the name is taken. The first one gets the papers without an owner."""
+    salt = secrets.token_bytes(16)
+    hashed = _hash_password(password, salt)
+    try:
+        with _connect() as db:
+            user_id = db.execute(
+                "INSERT INTO users (name, salt, password) VALUES (?, ?, ?)", (name, salt, hashed)
+            ).lastrowid
+            db.execute("UPDATE papers SET user_id = ? WHERE user_id IS NULL", (user_id,))
+    except sqlite3.IntegrityError:
+        return None
+    assert user_id is not None  # noqa: S101 - an INSERT always sets it
+    return User(user_id, name)
+
+
+def check_user(name: str, password: str) -> User | None:
+    """The account with this name and password."""
+    with _connect() as db:
+        row = db.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchone()
+    if row is None or not hmac.compare_digest(row["password"], _hash_password(password, row["salt"])):
+        return None
+    return User(row["id"], row["name"])
+
+
+def open_session(user: User) -> str:
+    """Sign the user in; return the secret token for the cookie."""
+    token = secrets.token_urlsafe(32)
+    with _connect() as db:
+        db.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
+        db.execute(
+            "INSERT INTO sessions VALUES (?, ?, ?)", (_hash_token(token), user.id, time.time() + SESSION_SECONDS)
+        )
+    return token
+
+
+def find_session(token: str) -> User | None:
+    with _connect() as db:
+        row = db.execute(
+            "SELECT users.id, name FROM sessions JOIN users ON users.id = user_id WHERE token = ? AND expires > ?",
+            (_hash_token(token), time.time()),
+        ).fetchone()
+    return row and User(row["id"], row["name"])
+
+
+def close_session(token: str) -> None:
+    with _connect() as db:
+        db.execute("DELETE FROM sessions WHERE token = ?", (_hash_token(token),))
+
+
+def add_messages(user_id: int, messages: list[tuple[str, str]]) -> None:
+    """Add (role, text) pairs to the chat of the user."""
+    with _connect() as db:
+        db.executemany(
+            "INSERT INTO messages (user_id, role, text) VALUES (?, ?, ?)", [(user_id, *item) for item in messages]
+        )
+
+
+def list_messages(user_id: int, limit: int = -1) -> list[dict[str, Any]]:
+    """The latest messages of the chat (all without a limit), oldest first."""
+    with _connect() as db:
+        rows = db.execute(
+            "SELECT role, text FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT ?", (user_id, limit)
+        ).fetchall()
+    return [dict(row) for row in reversed(rows)]
+
+
+def clear_messages(user_id: int) -> None:
+    with _connect() as db:
+        db.execute("DELETE FROM messages WHERE user_id = ?", (user_id,))
+
+
+def add_note(user_id: int, text: str) -> None:
+    with _connect() as db:
+        db.execute("INSERT INTO notes (user_id, text) VALUES (?, ?)", (user_id, text))
+
+
+def list_notes(user_id: int) -> list[dict[str, Any]]:
+    with _connect() as db:
+        return [dict(row) for row in db.execute("SELECT id, text FROM notes WHERE user_id = ? ORDER BY id", (user_id,))]
+
+
+def delete_note(user_id: int, note_id: int) -> bool:
+    """Delete a note; return whether it existed."""
+    with _connect() as db:
+        return db.execute("DELETE FROM notes WHERE id = ? AND user_id = ?", (note_id, user_id)).rowcount > 0
+
+
 def save_paper(
+    user_id: int,
     paper_id: str,
     created: float,
     content: dict[str, Any],
@@ -71,9 +209,11 @@ def save_paper(
     """Store one run; `reviews` holds the reviews of every round."""
     with _connect() as db:
         db.execute(
-            "INSERT INTO papers (id, topic, title, absurdity, created, error, content) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO papers (id, user_id, topic, title, absurdity, created, error, content)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 paper_id,
+                user_id,
                 content["topic"],
                 content["title"],
                 content["absurdity"],
@@ -100,25 +240,28 @@ def save_paper(
         db.executemany("INSERT INTO files VALUES (?, ?, ?)", [(paper_id, *item) for item in files.items()])
 
 
-def list_papers() -> list[dict[str, Any]]:
-    """Every paper without its content, newest first; the score is the average of the last review round."""
+def list_papers(user_id: int) -> list[dict[str, Any]]:
+    """Every paper of the user without its content, newest first; the score is the average of the last review round."""
     with _connect() as db:
-        rows = db.execute("""
+        rows = db.execute(
+            """
             SELECT id, topic, title, absurdity, created, error, starred,
                 (SELECT avg(score) FROM reviews WHERE paper_id = papers.id
                     AND round = (SELECT max(round) FROM reviews WHERE paper_id = papers.id)) AS score,
                 (SELECT json_group_array(section) FROM send_backs WHERE paper_id = papers.id) AS sent_back
-            FROM papers ORDER BY created DESC
-        """).fetchall()
+            FROM papers WHERE user_id = ? ORDER BY created DESC
+        """,
+            (user_id,),
+        ).fetchall()
     return [
         {**row, "starred": bool(row["starred"]), "sent_back": json.loads(row["sent_back"])} for row in map(dict, rows)
     ]
 
 
-def load_paper(paper_id: str) -> dict[str, Any] | None:
+def load_paper(user_id: int, paper_id: str) -> dict[str, Any] | None:
     """The content, the reviews and the send-backs of one paper."""
     with _connect() as db:
-        row = db.execute("SELECT content FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        row = db.execute("SELECT content FROM papers WHERE id = ? AND user_id = ?", (paper_id, user_id)).fetchone()
         if row is None:
             return None
         reviews = db.execute(
@@ -135,23 +278,29 @@ def load_paper(paper_id: str) -> dict[str, Any] | None:
     }
 
 
-def load_file(paper_id: str, name: str) -> tuple[bytes, str, str] | None:
+def load_file(user_id: int, paper_id: str, name: str) -> tuple[bytes, str, str] | None:
     """(data, media type, topic of the paper) of one stored file."""
     with _connect() as db:
         row = db.execute(
-            "SELECT data, topic FROM files JOIN papers ON papers.id = paper_id WHERE paper_id = ? AND name = ?",
-            (paper_id, name),
+            "SELECT data, topic FROM files JOIN papers ON papers.id = paper_id"
+            " WHERE paper_id = ? AND user_id = ? AND name = ?",
+            (paper_id, user_id, name),
         ).fetchone()
     return row and (row["data"], mimetypes.guess_type(name)[0] or "application/octet-stream", row["topic"])
 
 
-def star_paper(paper_id: str, starred: bool) -> bool:
+def star_paper(user_id: int, paper_id: str, starred: bool) -> bool:
     """Set or clear the star; return whether the paper exists."""
     with _connect() as db:
-        return db.execute("UPDATE papers SET starred = ? WHERE id = ?", (starred, paper_id)).rowcount > 0
+        return (
+            db.execute(
+                "UPDATE papers SET starred = ? WHERE id = ? AND user_id = ?", (starred, paper_id, user_id)
+            ).rowcount
+            > 0
+        )
 
 
-def delete_paper(paper_id: str) -> bool:
+def delete_paper(user_id: int, paper_id: str) -> bool:
     """Delete a paper with everything that belongs to it; return whether it existed."""
     with _connect() as db:
-        return db.execute("DELETE FROM papers WHERE id = ?", (paper_id,)).rowcount > 0
+        return db.execute("DELETE FROM papers WHERE id = ? AND user_id = ?", (paper_id, user_id)).rowcount > 0

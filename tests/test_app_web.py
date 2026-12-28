@@ -2,17 +2,22 @@ import asyncio
 import io
 import json
 import shutil
+import sqlite3
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
-from agent_framework import FunctionalWorkflow, RunContext, step, workflow
+from agent_framework import AgentResponseUpdate, Content, FunctionalWorkflow, RunContext, step, workflow
+from fastapi.routing import APIRoute
 from PIL import Image
 
 import app_web
 from core import database
+from core.database import User
 from core.paper import Paper
 from core.progress import report
 
@@ -68,6 +73,18 @@ def parse(body: str) -> list[tuple[str, dict[str, Any]]]:
     return events
 
 
+def browser() -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app_web.app), base_url="http://test")
+
+
+@asynccontextmanager
+async def signed_in(name: str = "moyu") -> AsyncIterator[httpx.AsyncClient]:
+    async with browser() as client:
+        answer = await client.post("/api/register", json={"name": name, "password": "correct horse"})
+        assert answer.status_code == 204
+        yield client
+
+
 async def full_run(client: httpx.AsyncClient) -> tuple[list[tuple[str, dict[str, Any]]], str]:
     files = [("figure", ("cat.png", PNG, "image/png")), ("figure", ("dog.jpg", JPEG, "image/jpeg"))]
     paper_id = (await client.post("/api/papers", data={"topic": "Cats"}, files=files)).json()["id"]
@@ -87,8 +104,7 @@ async def full_run(client: httpx.AsyncClient) -> tuple[list[tuple[str, dict[str,
 
 def test_full_run_streams_events_and_serves_files(backend: Path) -> None:
     async def scenario() -> None:
-        transport = httpx.ASGITransport(app=app_web.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with signed_in() as client:
             events, paper_id = await full_run(client)
             assert [name for name, _ in events] == ["agent", "request", "log", "done"]
             assert events[1][1]["kind"] == "outline"
@@ -103,8 +119,7 @@ def test_full_run_streams_events_and_serves_files(backend: Path) -> None:
 
 def test_rejects_bad_requests(backend: Path) -> None:
     async def scenario() -> None:
-        transport = httpx.ASGITransport(app=app_web.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with signed_in() as client:
             assert (await client.post("/api/papers", data={"topic": "  "})).status_code == 422
             answer = await client.post("/api/papers", data={"topic": "x", "absurdity": "very"})
             assert answer.status_code == 422
@@ -144,8 +159,7 @@ def test_cancelled_run_tells_the_page() -> None:
 
 def test_library_keeps_a_finished_run(backend: Path) -> None:
     async def scenario() -> None:
-        transport = httpx.ASGITransport(app=app_web.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with signed_in() as client:
             _, paper_id = await full_run(client)
             url = f"/api/library/{paper_id}"
             (listed,) = (await client.get("/api/library")).json()
@@ -196,10 +210,12 @@ def test_library_keeps_reviews_send_backs_and_failures(backend: Path) -> None:
             return stream()
 
     async def scenario() -> None:
-        run = app_web.Run("Cats", "abc", Paper(topic="Cats").to_dict())
+        user = database.add_user("moyu", "correct horse")
+        assert user
+        run = app_web.Run("Cats", "abc", user.id, content=Paper(topic="Cats").to_dict())
         run.answers.put_nowait({"request_id": "r", "action": "redo", "section": "method", "feedback": "Shorter"})
         await app_web.drive(run, FailingPipeline(), Paper(topic="Cats"))  # type: ignore[arg-type]
-        (listed,) = database.list_papers()
+        (listed,) = database.list_papers(user.id)
         assert "No luck" in listed["error"]
         assert (listed["score"], listed["sent_back"]) == (4, ["method"])
 
@@ -207,12 +223,129 @@ def test_library_keeps_reviews_send_backs_and_failures(backend: Path) -> None:
 
 
 def test_a_broken_library_does_not_lose_the_paper(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(database, "PATH", backend / "missing" / "papers.db")
+    def broken(*_: object) -> None:
+        raise sqlite3.OperationalError("disk full")
 
     async def scenario() -> None:
-        transport = httpx.ASGITransport(app=app_web.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with signed_in() as client:
+            monkeypatch.setattr(database, "save_paper", broken)
             events, _ = await full_run(client)
             assert [name for name, _ in events][-2:] == ["log", "done"]
+
+    asyncio.run(scenario())
+
+
+def test_every_endpoint_needs_a_sign_in(backend: Path) -> None:
+    open_paths = {"/", "/api/register", "/api/login", "/api/logout"}
+
+    async def scenario() -> None:
+        async with browser() as client:
+            client.cookies.set("session", "made-up")
+            checked = 0
+            for route in app_web.app.routes:
+                if not isinstance(route, APIRoute) or route.path in open_paths:
+                    continue
+                url = route.path.replace("{note_id}", "1").replace("{name:path}", "cats.pdf")
+                for method in route.methods or ():
+                    checked += 1
+                    assert (await client.request(method, url)).status_code == 401, (method, url)
+            assert checked > 10
+
+    asyncio.run(scenario())
+
+
+def test_accounts(backend: Path) -> None:
+    async def scenario() -> None:
+        async with signed_in("Moyu") as client, browser() as other:
+            assert (await client.get("/api/me")).json() == {"name": "Moyu"}
+            for name, password, status in (
+                ("ab", "long enough", 422),
+                ("tim", "short", 422),
+                ("MOYU", "long enough", 409),
+            ):
+                answer = await other.post("/api/register", json={"name": name, "password": password})
+                assert answer.status_code == status
+            wrong = await other.post("/api/login", json={"name": "Moyu", "password": "wrong horse"})
+            nobody = await other.post("/api/login", json={"name": "nobody", "password": "wrong horse"})
+            assert (wrong.status_code, wrong.json()) == (nobody.status_code, nobody.json())
+            assert (await other.get("/api/me")).status_code == 401
+
+            right = await other.post("/api/login", json={"name": "moyu", "password": "correct horse"})
+            assert "HttpOnly" in right.headers["set-cookie"]
+            token = other.cookies["session"]
+            assert (await other.post("/api/logout")).status_code == 204
+            other.cookies.set("session", token)
+            assert (await other.get("/api/me")).status_code == 401, "a token is worthless after signing out"
+            assert (await client.get("/api/me")).status_code == 200, "the other browser stays signed in"
+
+    asyncio.run(scenario())
+
+
+def test_nobody_reaches_the_papers_of_another_account(backend: Path) -> None:
+    async def scenario() -> None:
+        async with signed_in("moyu") as owner, signed_in("tim") as other:
+            _, paper_id = await full_run(owner)
+            url = f"/api/library/{paper_id}"
+            figure = f"/output/{paper_id}/figure_1.png"
+            assert (await owner.get(figure)).content == PNG
+            assert (await other.get("/api/library")).json() == []
+            decision = {"request_id": "r", "action": "approve"}
+            for answer in (
+                await other.get(figure),
+                await owner.get("/output/../papers.db"),
+                await other.get(url),
+                await other.get(f"{url}/files/figure_1.png"),
+                await other.get(f"{url}/download?format=pdf"),
+                await other.patch(url, json={"starred": True}),
+                await other.delete(url),
+                await other.get(f"/api/papers/{paper_id}/events"),
+                await other.get(f"/api/papers/{paper_id}/download?format=pdf"),
+                await other.post(f"/api/papers/{paper_id}/responses", json=decision),
+            ):
+                assert answer.status_code == 404
+            assert (await owner.get(url)).status_code == 200
+
+    asyncio.run(scenario())
+
+
+def test_signing_out_stops_the_run_of_that_browser(backend: Path) -> None:
+    async def scenario() -> None:
+        async with signed_in("moyu") as owner, signed_in("tim") as other:
+            started = await owner.post("/api/papers", data={"topic": "Cats"})
+            assert started.status_code == 200
+            await other.post("/api/logout")
+            await other.post("/api/login", json={"name": "tim", "password": "correct horse"})
+            assert (await other.post("/api/papers", data={"topic": "Dogs"})).status_code == 409
+            await owner.post("/api/logout")
+            await asyncio.sleep(0.05)
+            events, _ = await full_run(other)
+            assert events[-1][0] == "done"
+
+    asyncio.run(scenario())
+
+
+def test_chat_streams_tools_text_and_errors(backend: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeAssistant:
+        def __init__(self, user: User) -> None:
+            self.user = user
+
+        async def run(self, text: str, *, stream: bool) -> AsyncIterator[AgentResponseUpdate]:
+            yield AgentResponseUpdate(contents=[Content.from_function_call("c", "list_my_papers", arguments="{}")])
+            yield AgentResponseUpdate(contents=[Content.from_text(self.user.name, merge_mode="append")])
+            yield AgentResponseUpdate(contents=[Content.from_text(self.user.name, merge_mode="replace")])
+            if text == "fail":
+                raise ValueError("No luck\nGenerate the paper again.")
+
+    monkeypatch.setattr(app_web, "make_assistant", FakeAssistant)
+
+    async def scenario() -> None:
+        async with signed_in() as client:
+            assert (await client.post("/api/chat", json={"text": " "})).status_code == 422
+            lines = (await client.post("/api/chat", json={"text": "fail"})).text.splitlines()
+            assert [json.loads(line) for line in lines] == [
+                {"tool": "list_my_papers"},
+                {"text": "moyu"},
+                {"error": "No luck\nAsk again.", "detail": "No luck\nGenerate the paper again."},
+            ]
 
     asyncio.run(scenario())
