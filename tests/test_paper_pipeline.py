@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from agent_framework import RunContext, workflow
 
 from app_web import Run, drive, find_pipeline
 from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, PLAYFUL, SECTIONS, Figure, Paper
@@ -317,8 +318,19 @@ def test_an_export_nobody_waits_for_leaves_no_files(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(module, "report", no_report)
     monkeypatch.setattr(module, "export_paper", slow_export)
 
+    @workflow(name="export_only")
+    async def export_only(paper: Paper, ctx: RunContext) -> tuple[str, str]:
+        paths: tuple[str, str] = await module.export_approved_paper(paper)
+        return paths
+
+    pipeline = export_only.build()
+
     async def scenario() -> None:
-        task = asyncio.create_task(module.export_approved_paper(Paper(topic="x"), None))
+        async def consume() -> None:
+            async for _ in pipeline.run(Paper(topic="x"), stream=True):
+                pass
+
+        task = asyncio.create_task(consume())
         await asyncio.to_thread(started.wait, 5)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

@@ -59,7 +59,7 @@
   --bad-soft: color-mix(in srgb, var(--bad) 12%, var(--surface));
 }
 * { box-sizing: border-box; }
-main[hidden], .topbar[hidden], .guest-badge[hidden], #to-signin[hidden], .chips[hidden] { display: none !important; }  /* over the display of .layout and .library */
+main[hidden], .topbar[hidden], #to-signin[hidden], .chips[hidden] { display: none !important; }  /* over the display of .layout and .library */
 /* Every font gets the same letter height, so a font change keeps the layout. */
 body { margin: 0; font-family: var(--ui-font); color: var(--ink); background: var(--paper); line-height: 1.6;
        font-size-adjust: ex-height 0.53; }
@@ -256,8 +256,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .cover svg { display: block; width: 100%; margin-bottom: 8px; color: #6b7280; }
 .cover-bar { fill: #a9b0bd; }
 .signin-form { display: flex; flex-direction: column; padding: 40px 44px; }
-.signin-form .segmented { margin-bottom: 26px; }
-.signin-form .segmented label { padding: 8px 4px; font-size: 14px; }
+.signin-form h2 { margin: 0; font-size: 26px; line-height: 1.25; }
+.signin-lead { margin: 6px 0 26px; color: var(--muted); font-size: 14px; }
+.password-box { position: relative; }
+.password-box input { padding-right: 64px; }
+.password-box button { position: absolute; inset: 0 4px 0 auto; padding: 0 12px; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.password-box button:hover { color: var(--ink); }
+.signin-switch { margin: 16px 0 0; color: var(--muted); font-size: 14px; text-align: center; }
+.signin-switch button { padding: 2px; border: 0; background: none; color: var(--accent); font-weight: 600; cursor: pointer; }
+.signin-switch button:hover { text-decoration: underline; }
 .field { margin-bottom: 16px; }
 .field input { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
 .field input:focus { border-color: var(--accent); outline: 2px solid var(--accent-soft); outline-offset: 0; }
@@ -270,10 +277,29 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .signin-or::before, .signin-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 #signin-guest { padding: 11px; font-size: 15px; }
 .guest-note { margin: 10px 0 0; color: var(--muted); font-size: 13px; text-align: center; text-wrap: balance; }
-.guest-badge { padding: 2px 10px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; }
-#sign-out, #to-signin { padding: 6px 12px; font-size: 14px; white-space: nowrap; }
-
-#to-signin { border-color: var(--accent); color: var(--accent); }
+/* Account: one button in the top bar, everything else in its menu */
+.account { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 5px; border: 1px solid var(--line); border-radius: 99px; background: none; font-size: 14px; font-weight: 600; cursor: pointer; }
+.account:hover, .account:has(+ :popover-open) { border-color: var(--muted); }
+.account .chevron { transform: translateY(-2px) rotate(45deg); }
+#account-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 13px; text-transform: uppercase; }
+.avatar[data-guest] { background: var(--chip); color: var(--muted); }
+.account-menu { position: fixed; inset: 58px 28px auto auto; width: 300px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink);
+                box-shadow: 0 16px 40px rgba(0, 0, 0, .18); }
+.menu-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; padding: 12px 12px 14px; border-bottom: 1px solid var(--line); }
+.menu-head .avatar { flex: none; width: 40px; height: 40px; font-size: 18px; }
+.menu-head p { display: grid; min-width: 0; margin: 0; }
+.menu-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.menu-head p span { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: none; font-size: 14px; text-align: left; cursor: pointer; }
+.menu-item:hover { background: var(--chip); }
+.menu-item svg { flex: none; color: var(--muted); }
+.menu-item[data-danger], .menu-item[data-danger] svg { color: var(--bad); }
+.menu-item[data-danger]:hover { background: var(--bad-soft); }
+#confirm { width: min(440px, calc(100vw - 32px)); }
+#confirm p { margin: 0; }
+#confirm .dialog-foot .button { flex: none; width: auto; }
+.button-danger { background: var(--bad); color: var(--surface); }
 
 /* Assistant: the frame of the Library, narrower */
 #assistant { max-width: 960px; }
@@ -588,13 +614,13 @@ footer { text-align: center; font-size: 12px; color: var(--muted); padding: 0 0 
   .layout { grid-template-columns: 1fr; padding: 16px; }
   .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
   .views button { padding: 5px 9px; font-size: 13px; }
-  #sign-out, #to-signin { padding: 6px 9px; font-size: 13px; }
   .signin { padding: 16px; }
   .signin-card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; max-width: 460px; min-height: 0; }
   .signin-brand { padding: 18px 24px; }
   .cover, .signin-brand p { display: none; }
   .signin-form { padding: 26px 24px 28px; }
-  .guest-badge { display: none; }
+  #account-name { display: none; }
+  .account-menu { right: 12px; }
   .brand { display: none; }  /* no room beside the page buttons */
   .views { margin-right: auto; }
   .library { padding: 16px; }

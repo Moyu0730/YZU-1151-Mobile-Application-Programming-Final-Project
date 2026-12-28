@@ -1050,11 +1050,11 @@ let isGuest = false;
 function showView(name) {
   for (const view of ["signin", "generator", "library", "assistant"]) $(`#${view}`).hidden = view !== name;
   $(".topbar").hidden = name === "signin";
-  $("#guest-badge").hidden = $("#to-signin").hidden = !isGuest;
   if (name === "signin") {
-    $("#signin-guest").textContent = isGuest ? "Stay a guest" : "Continue as guest";
-    $("#guest-note").textContent = isGuest ? "Sign in or create an account, and your papers and chat move there."
-      : "No account needed. Your papers and chat are deleted when you sign out, or after one day.";
+    setTimeout(() => $("#signin-name").focus());  // after the main element is shown
+    $("#account-menu").hidePopover();
+    $("#guest-note").textContent = isGuest ? "Your guest papers are still there. Sign in or create an account, and they move with you."
+      : "No account needed. Your papers and chat are deleted after one day.";
   }
   document.querySelectorAll(".views button").forEach((b) => {
     if (b.dataset.view === name) b.setAttribute("aria-current", "page");
@@ -1375,21 +1375,33 @@ $(".page-header .watermark").textContent = WATERMARK;
 updateOverall();
 
 // ---------- Account ----------
-const registering = () => $("input[name=mode]:checked").value === "register";
+let registering = false;
 
-function showSignIn() {
-  const register = registering();
-  $("#signin-title").textContent = $("#signin-send").textContent = register ? "Create account" : "Sign in";
+function showSignIn(register) {
+  registering = register;
+  $("#signin-title").textContent = register ? "Create your account" : "Welcome back";
+  $("#signin-lead").textContent = register ? "Your papers stay in your own Library." : "Sign in to your papers.";
+  $("#signin-send").textContent = register ? "Create account" : "Sign in";
+  $("#switch-text").textContent = register ? "Already have an account?" : "New here?";
+  $("#signin-switch").textContent = register ? "Sign in" : "Create an account";
   $("#name-hint").hidden = $("#password-hint").hidden = !register;
   $("#signin-password").autocomplete = register ? "new-password" : "current-password";
   $("#signin-password").minLength = register ? 8 : 0;
   $("#signin-error").textContent = "";
 }
-document.querySelectorAll("input[name=mode]").forEach((input) => input.addEventListener("change", showSignIn));
+$("#signin-switch").addEventListener("click", () => { showSignIn(!registering); $("#signin-name").focus(); });
+$("#show-password").addEventListener("click", (event) => {
+  const shown = $("#signin-password").type === "password";
+  $("#signin-password").type = shown ? "text" : "password";
+  event.target.textContent = shown ? "Hide" : "Show";
+  event.target.setAttribute("aria-pressed", shown);
+});
 
 async function signIn(url, credentials) {
   const buttons = [$("#signin-send"), $("#signin-guest")];
   buttons.forEach((button) => { button.disabled = true; });
+  const label = $("#signin-send").textContent;
+  if (credentials) $("#signin-send").textContent = "One moment\u2026";
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -1402,22 +1414,41 @@ async function signIn(url, credentials) {
     $("#signin-error").textContent = "The program does not answer. Start app_web.py again.";
   }
   buttons.forEach((button) => { button.disabled = false; });
+  $("#signin-send").textContent = label;
+  if (credentials) $("#signin-password").select();
 }
 $("#signin-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  signIn(registering() ? "/api/register" : "/api/login", { name: $("#signin-name").value, password: $("#signin-password").value });
+  signIn(registering ? "/api/register" : "/api/login", { name: $("#signin-name").value, password: $("#signin-password").value });
 });
-$("#signin-guest").addEventListener("click", () => { if (isGuest) showView("generator"); else signIn("/api/guest"); });
+// A guest stays signed in for a day, but every new tab starts at the sign-in page.
+$("#signin-guest").addEventListener("click", () => {
+  sessionStorage.setItem("guest", "chosen");
+  if (isGuest) showView("generator");
+  else signIn("/api/guest");
+});
 $("#to-signin").addEventListener("click", () => {
   if ($("#generate").disabled) toast("Wait until the paper is finished");
   else showView("signin");
 });
 
+// Asks before something is lost; true when the user agrees.
+function agree(title, text, action) {
+  $("#confirm-title").textContent = title;
+  $("#confirm-text").textContent = text;
+  $("#confirm-yes").textContent = action;
+  const dialog = $("#confirm");
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true }));
+}
+
 $("#sign-out").addEventListener("click", async () => {
-  const button = $("#sign-out");
-  if (button.textContent === "Sign out" && ($("#generate").disabled || isGuest)) {  // the second click does
-    button.textContent = isGuest ? "Delete my papers?" : "Stop the paper?";
-    return;
+  $("#account-menu").hidePopover();
+  if (isGuest) {
+    if (!await agree("End guest mode?", "Your papers, chat and notes will be deleted. To keep them, sign in or create an account first.", "Delete and leave")) return;
+  } else if ($("#generate").disabled) {
+    if (!await agree("Stop the paper?", "A paper is still being generated. Signing out stops it, and it will not be in your Library.", "Stop and sign out")) return;
   }
   try {
     await fetch("/api/logout", { method: "POST" });
@@ -1427,11 +1458,20 @@ $("#sign-out").addEventListener("click", async () => {
   }
 });
 
-showSignIn();  // a reload may keep the choice
+showSignIn(false);
 fetch("/api/me").then(async (response) => {
   if (!response.ok) { showView("signin"); return; }
   const { name, guest } = await response.json();
   isGuest = guest;
-  $("#sign-out").title = `Signed in as ${name}`;
-  showView("generator");
+  for (const avatar of ["#avatar", "#menu-avatar"]) {
+    $(avatar).textContent = guest ? "G" : name[0];
+    $(avatar).toggleAttribute("data-guest", guest);
+  }
+  $("#account-name").textContent = $("#menu-name").textContent = guest ? "Guest" : name;
+  $("#account").setAttribute("aria-label", `Account: ${guest ? "Guest" : name}`);
+  $("#menu-note").textContent = guest ? "Papers are deleted after one day" : "Papers are kept in your Library";
+  $("#to-signin").hidden = !guest;
+  $("#sign-out span").textContent = guest ? "End guest mode" : "Sign out";
+  $("#sign-out").toggleAttribute("data-danger", guest);
+  showView(guest && !sessionStorage.getItem("guest") ? "signin" : "generator");
 }, () => showView("signin"));

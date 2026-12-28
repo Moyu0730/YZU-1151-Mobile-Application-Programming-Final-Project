@@ -6,6 +6,7 @@ import contextvars
 import json
 import logging
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -309,11 +310,29 @@ async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
     return (score, verdict, comments.strip()) if comments.strip() else (score, "", verdict)
 
 
-def delete_export(export: asyncio.Task[tuple[str, str]]) -> None:
-    if not export.cancelled() and not export.exception():
-        for path in export.result():
+async def export_or_clean_up(paper: Paper) -> tuple[str, str]:
+    """Export in a thread. A cancelled run cannot stop it, so the thread deletes what nobody will get."""
+    made: list[str] = []
+    abandoned = threading.Event()
+
+    def delete() -> None:
+        for path in made:
             with contextlib.suppress(OSError):
-                Path(path).unlink()
+                Path(path).unlink(missing_ok=True)
+
+    def export() -> tuple[str, str]:
+        paths = export_paper(paper)
+        made.extend(paths)
+        if abandoned.is_set():
+            delete()
+        return paths
+
+    try:
+        return await asyncio.to_thread(export)
+    except asyncio.CancelledError:
+        abandoned.set()
+        delete()  # when the thread had just finished
+        raise
 
 
 @step
@@ -330,12 +349,7 @@ async def export_approved_paper(paper: Paper, ctx: RunContext) -> tuple[str, str
         )
 
     await report(ctx, "agent", {"agent": "exporter", "state": "running"})
-    export = asyncio.create_task(asyncio.to_thread(export_paper, paper))
-    try:
-        paths = await asyncio.shield(export)
-    except asyncio.CancelledError:  # the thread goes on, but nobody will get its files
-        export.add_done_callback(delete_export)
-        raise
+    paths = await export_or_clean_up(paper)
     await report(ctx, "agent", {"agent": "exporter", "state": "done"})
     await report(ctx, "stage", {"stage": "export", "state": "done"})
     return paths
