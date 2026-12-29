@@ -77,6 +77,20 @@ class _Layout:
         below, bottom = self.place(paragraph.Range.End)
         return bottom - top if below == column else 0
 
+    def text(self, start: int, end: int) -> str:
+        """The text of a paragraph with one character for every position Word counts."""
+
+        def plain(first: int, last: int) -> str:
+            # An italic letter of an equation takes two positions.
+            return re.sub("[\U00010000-\U0010ffff]", "xx", self.document.Range(first, last).Text or "")
+
+        text = ""
+        for link in self.document.Range(start, end).Fields:  # Word leaves the label of a link out of Range.Text
+            first, last = link.Code.Start - 1, link.Result.End + 1
+            text += plain(start, first) + "x" * (last - first)  # a part of its word: never cut inside a link
+            start = last
+        return text + plain(start, end)
+
     def lines(self, start: int, end: int, most: int) -> list[tuple[int, bool]]:
         """The first `most` lines of a paragraph as (offset of the first word that is whole or new, hyphenated?)."""
 
@@ -87,10 +101,7 @@ class _Layout:
             """Whether a word ends on another line; a new line, column or page always changes the height."""
             return abs(height(word[1]) - line) > INDEX_SHIFT
 
-        content = self.document.Range(start, end)
-        content.TextRetrievalMode.IncludeFieldCodes = True  # or the offsets after a link would be wrong
-        # A link counts as a part of its word: a paragraph is never cut inside one.
-        text = re.sub(r"\x13[^\x15]*\x15", lambda match: "x" * len(match[0]), content.Text)
+        text = self.text(start, end)
         words = [(start + match.start(), start + match.end() - 1) for match in re.finditer(r"[^ ]*[^ \s]", text)]
         lines, line, index = [(start, False)], height(start), 0
         while index < len(words) and len(lines) <= most:
@@ -166,6 +177,8 @@ class _Layout:
             return False
         stop = following.End
         if count < len(starts):
+            if self.document.Range(starts[count][0] - 1, starts[count][0]).Text != " ":
+                return False  # `split` replaces this character
             stop = starts[count][0] + 1
             self.split(starts[count][0])
         self.move(first, stop, start)
