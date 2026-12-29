@@ -210,7 +210,10 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
             "Surname and Surname [2], or Surname et al. [2] for three or more. Use square brackets for nothing else."
             f"\n{listed}"
         )
-    prompt += "\nWrite statistics without spaces around the signs, such as M=5.21 and p<.001."
+    if section == "outline":  # a number made up here would contradict the data, which come later
+        prompt += "\nThe data are not there yet: name the results in words, without any number or statistic."
+    else:
+        prompt += "\nWrite statistics without spaces around the signs = and <."
     prompt += (
         "\nThe study is complete and nothing about it is pending. Its ethics approval, given before it began, is "
         "stated once in the method; no other section mentions an approval or an ethics board, not even as a joke."
