@@ -41,4 +41,5 @@ def test_tidy() -> None:
     assert tidy(r"\[a = b.\]" + "\n\nThen \\(n_T = 30\\).") == "$$a=b$$\n\nThen $n_T=30$."
     assert tidy("$$S=100*[(a-4)/24]$$") == "$$S=100\u00d7((a-4)/24)$$"
     assert tidy("(M = 5.21), t(55) = 4.1, p < .001") == "(M=5.21), t(55)=4.1, p<.001"
+    assert tidy("t(55)=4.1,p<.001, d=1.1") == "t(55)=4.1, p<.001, d=1.1"
     assert tidy("It costs $5 and $6 more.") == "It costs $5 and $6 more."

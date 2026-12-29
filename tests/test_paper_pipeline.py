@@ -243,6 +243,24 @@ def test_capital_letters_need_no_writer(monkeypatch: pytest.MonkeyPatch) -> None
     assert "Tone:" not in prompts[0]
 
 
+def test_unhinged_sections_open_with_their_own_incident(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Writer:
+        async def run(self, prompt: str) -> SimpleNamespace:
+            return SimpleNamespace(text=prompt)
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {name: Writer() for name in SECTIONS})
+
+    def prompt(section: str, absurdity: str) -> str:
+        return str(asyncio.run(module.draft_section(section, Paper(topic="Clouds", absurdity=absurdity), "")))
+
+    assert "six different ones" in prompt("outline", "unhinged")
+    for section in SECTIONS[2:]:
+        assert f'the outline gives the {section} after "Opens with:"' in prompt(section, "unhinged")
+    assert "opens with:" not in prompt("title", "unhinged").lower()
+    assert "Opens with:" not in prompt("outline", "odd") + prompt("results", "deadpan")
+
+
 def test_a_style_is_applied_after_the_writer(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
     replies: list[str] = []

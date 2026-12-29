@@ -132,4 +132,5 @@ def tidy(text: str) -> str:
     text = INLINE.sub(lambda match: f"${_clean(match[1])}$", text)
     # Statistics such as M=5.21 are equations as well.
     text = re.sub(r"[ \t]*([=<>\u2264\u2265\u00d7\u00f7])[ \t]*", r"\1", text)
+    text = re.sub(r"(?<=\d),(?=p[=<>])", ", ", text)  # the writers drop this space as well
     return re.sub(r"\n\s*\n", "\n\n", text).strip()

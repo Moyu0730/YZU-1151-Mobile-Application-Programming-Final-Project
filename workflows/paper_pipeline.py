@@ -221,13 +221,26 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     else:
         prompt += "\nWrite statistics without spaces around the signs = and <."
     prompt += (
-        "\nThe study is complete and nothing about it is pending. Its ethics approval, given before it began, is "
-        "stated once in the method; no other section mentions an approval or an ethics board, not even as a joke."
+        "\nWrite about the study in the past tense: nothing about it is pending. Its ethics approval, given before it "
+        "began, is stated once in the method; no other section mentions an approval or an ethics board, not even as a "
+        "joke."
     )
     prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
     # The style comes last: in front of the long paper the writers overlooked it.
     if tone := ABSURDITY[paper.absurdity]:
         prompt += f"\nTone: {tone} {KEEP_FACTS}"
+    # The body sections are written side by side, so only the outline can keep their openings apart.
+    if paper.absurdity == "unhinged" and section == "outline":
+        prompt += (
+            '\nThe first point of every section starts with "Opens with:" and gives the one incident its text begins '
+            "with: six different ones that could only happen in a study of this topic, each with another of the "
+            "things, animals or people it works with."
+        )
+    elif paper.absurdity == "unhinged" and section != "title":
+        prompt += (
+            f'\nThe first sentence tells the incident that the outline gives the {section} after "Opens with:". The '
+            "incidents of the other sections belong to them: leave them out."
+        )
     if feedback:
         prompt += (
             "\nRewrite the existing section. Carry out every line of the advisor feedback so clearly that it shows in "
