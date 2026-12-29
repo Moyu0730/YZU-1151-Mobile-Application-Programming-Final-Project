@@ -211,6 +211,10 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
             f"\n{listed}"
         )
     prompt += "\nWrite statistics without spaces around the signs, such as M=5.21 and p<.001."
+    prompt += (
+        "\nThe study is complete and nothing about it is pending. Its ethics approval, given before it began, is "
+        "stated once in the method; no other section mentions an approval or an ethics board, not even as a joke."
+    )
     prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
     # The style comes last: in front of the long paper the writers overlooked it.
     if tone := ABSURDITY[paper.absurdity]:
@@ -306,6 +310,8 @@ async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
         "Its journals, authors and data are invented on purpose: judge it as if they were real "
         "and never ask for real sources. Lines between $$ signs are printed as numbered equations; "
         "use no $ signs in your reply. Citations such as [2] count through its list of references. "
+        "Its sections are fixed: Introduction, Related Work, Method, Results and Conclusion. Never call another one "
+        "missing or ask for it, such as a Discussion: name the section of these that should carry the point. "
         "Write the score of the paper on the first line as Score: N/10, a whole number from 1 to 10, a short verdict "
         "on the second line, and your comments on the following lines. When the paper holds reviews, they are about "
         "the version before: score higher what got better and lower what got worse."

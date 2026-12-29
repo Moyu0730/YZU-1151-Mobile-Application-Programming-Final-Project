@@ -95,6 +95,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert ("in this order: 1. Plant clouds 2. Water them" in prompt) == (self.name == "method")
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
             assert ("It has no Discussion" in prompt) == (self.name == "introduction")
+            assert ("nothing about it is pending" in prompt) == (self.name not in ("metadata", *names))
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
                 assert " Write about " in prompt
             assert ("two independent groups, Control and Treatment, with n=" in prompt) == (self.name == "method")
@@ -126,6 +127,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert paper.related_work == "Seen in [1] and [2]"
             assert "plain text without markdown" in prompt
             assert "never ask for real sources" in prompt
+            assert "Its sections are fixed" in prompt
             return SimpleNamespace(text=f"Score: 6/10\nRevise\n{self.name} on {paper.method}")
 
     def check_paper(paper: Paper) -> list[str]:
