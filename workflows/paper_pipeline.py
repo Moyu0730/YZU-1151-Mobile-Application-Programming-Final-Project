@@ -150,6 +150,11 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     prompt = f"Write only the {section} in English."
     if section in SECTION_WORDS:
         prompt += f" Write about {SECTION_WORDS[section]} words."
+    if section == "introduction":
+        prompt += (
+            "\nWhen you say how the paper goes on, name only the sections it has: Related Work, Method, Results and "
+            "Conclusion. It has no Discussion."
+        )
     if section == "method" and paper.tables:
         rows = paper.tables[0].rows
         groups = " and ".join(row[0] for row in rows)

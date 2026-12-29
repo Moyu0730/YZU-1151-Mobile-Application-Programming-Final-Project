@@ -94,6 +94,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert ("one figure per paragraph, two at most" in prompt) == (self.name in ("method", "results"))
             assert ("in this order: 1. Plant clouds 2. Water them" in prompt) == (self.name == "method")
             assert ("Cite every reference" in prompt) == (self.name == "related_work")
+            assert ("It has no Discussion" in prompt) == (self.name == "introduction")
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
                 assert " Write about " in prompt
             assert ("two independent groups, Control and Treatment, with n=" in prompt) == (self.name == "method")
