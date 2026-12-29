@@ -130,8 +130,9 @@ ABSURDITY = {
     ),
     "unhinged": (
         "The authors are losing their composure and it shows in every paragraph: outbursts, confessions, feuds between "
-        "the authors, laboratory disasters and wildly overconfident conclusions, in an openly comic voice. A reader "
-        "must notice in the first sentence that this is no normal paper."
+        "the authors, laboratory disasters and wildly overconfident conclusions, in an openly comic voice. The "
+        "first sentence is already an outburst or a disaster that happened in this study, never a remark about the "
+        "paper. Show the lost composure, never name it."
     ),
 }
 # The advisor's playful suggestions -> what the style writer is told; the same buttons as in assets/js/index.js.

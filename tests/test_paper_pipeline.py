@@ -97,6 +97,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert ("It has no Discussion" in prompt) == (self.name == "introduction")
             assert ("nothing about it is pending" in prompt) == (self.name not in ("metadata", *names))
             assert ("without any number or statistic" in prompt) == (self.name == "outline")
+            assert ("a controlled experiment" in prompt) == (self.name in ("outline", "method"))
             assert "M=5.21" not in prompt, "an example number ends up in the paper"
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
                 assert " Write about " in prompt

@@ -158,7 +158,10 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     if section == "method" and paper.tables:
         rows = paper.tables[0].rows
         groups = " and ".join(row[0] for row in rows)
-        prompt += f"\nThe study compares two independent groups, {groups}, with n={rows[0][1]} in each group."
+        prompt += (
+            f"\nThe study is a controlled experiment with two independent groups, {groups}, "
+            f"with n={rows[0][1]} in each."
+        )
     if section == "method":
         prompt += EQUATION_NOTES
     if section == "method" and paper.measure:
@@ -211,7 +214,10 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
             f"\n{listed}"
         )
     if section == "outline":  # a number made up here would contradict the data, which come later
-        prompt += "\nThe data are not there yet: name the results in words, without any number or statistic."
+        prompt += (
+            "\nThe study is a controlled experiment that compares a control group and a treatment group."
+            "\nThe data are not there yet: name the results in words, without any number or statistic."
+        )
     else:
         prompt += "\nWrite statistics without spaces around the signs = and <."
     prompt += (
