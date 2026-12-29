@@ -294,6 +294,8 @@ async def fill_metadata(paper: Paper) -> Paper:
 async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
     """Ask one reviewer of the team's ordered list; return the score (None when it gave none), verdict and comments."""
     agent = REVIEWERS[REVIEWER_NAMES.index(name)]
+    printed = paper.to_dict()
+    del printed["outline"]  # a plan that is not printed: a difference from it is no fault of the paper
     response = await agent.run(
         "Review the paper in English, as plain text without markdown (the page shows it as is). "
         "Its journals, authors and data are invented on purpose: judge it as if they were real "
@@ -302,7 +304,7 @@ async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
         "Write the score of the paper on the first line as Score: N/10, a whole number from 1 to 10, a short verdict "
         "on the second line, and your comments on the following lines. When the paper holds reviews, they are about "
         "the version before: score higher what got better and lower what got worse."
-        f"\nPaper: {json.dumps(paper.to_dict())}"
+        f"\nPaper: {json.dumps(printed)}"
     )
     text = str(response.text).strip()
     score = None

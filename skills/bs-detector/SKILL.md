@@ -30,7 +30,7 @@ This paper is fictional by design. The topic is absurd, the prior work is invent
 
 - Numbers that disagree between sections: a sample size, a mean, or a percentage that changes from Method to Results to Conclusion without explanation.
 - The method says one thing and the results report another (different conditions, different measures, different participants).
-- The outline and the written sections disagree about what the paper is about.
+- The title and the written sections disagree about what the paper is about.
 - A figure or table that does not match the text that refers to it (the text says "an increase" and the figure shows a decrease; the table total does not match the numbers in its rows).
 - Two citations that describe the same fictional work differently (different authors, different years, different findings).
 - How to report it: quote both sides, say which sections they are in, and say which one has to change.

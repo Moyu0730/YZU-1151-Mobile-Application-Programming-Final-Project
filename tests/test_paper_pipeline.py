@@ -113,7 +113,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
                 return SimpleNamespace(text=f"Outline {feedback}".strip())
             if self.name == "abstract":
                 return SimpleNamespace(text="*abstract*\n\nin **two** paragraphs [1], p < .001")
-            assert paper.outline == ("Outline Add a survey" if revise else "Outline")
+            outline = "Outline Add a survey" if revise else "Outline"
+            assert paper.outline == ("" if self.name in names else outline), "the reviewers see what is printed"
             if self.name == "related_work":
                 return SimpleNamespace(text="Seen in [2] and [1]")
             if self.name in SECTIONS:
