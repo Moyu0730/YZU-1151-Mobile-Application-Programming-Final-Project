@@ -8,6 +8,7 @@ import logging
 import re
 import threading
 from collections.abc import Callable
+from copy import copy
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, cast
@@ -31,7 +32,7 @@ from core.paper import (
 from core.progress import report
 from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, STYLE_WRITER, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
-from tools.checker import check_paper, count_total_words
+from tools.checker import check_paper, count_total_words, count_words
 from tools.citation import CITATION, cited_numbers, format_reference
 from tools.exporter import capitals, export_paper
 from tools.fake_data import generate_fake_data
@@ -151,6 +152,15 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     return capitals(text) if CAPITALS in lines else text
 
 
+def broken_rules(section: str, paper: Paper, text: str) -> list[str]:
+    """What the checker has against a new text in a paper that it accepts now."""
+    if check_paper(paper):  # not finished, or already in need of a change
+        return []
+    new = copy(paper)
+    setattr(new, section, text)
+    return check_paper(new)
+
+
 async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     """Use the same writer for the initial draft and advisor revisions."""
     agent = WRITERS[section]
@@ -255,16 +265,31 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
             "every paragraph; a voice or style it asks for replaces the academic voice and any tone above. "
             f"{KEEP_FACTS} The advisor feedback: {feedback}"
         )
-    text = clean((await agent.run(prompt)).text)
-    if wide := equation.too_wide(text):
-        prompt += (
-            f"\nYour last version had an equation that is too wide for the column: $${wide}$$. Write the section again "
-            "with a shorter one, in which a sum over many trials is one symbol."
-        )
-        text = clean((await agent.run(prompt)).text)
-    if section == "abstract":  # printed as one paragraph
-        text = " ".join(re.sub(rf"\s*{CITATION.pattern}", "", text).split())
-    return title_case(text) if section == "title" else text
+    problem = ""
+    for _ in range(3):
+        text = clean((await agent.run(prompt + problem)).text)
+        if section == "abstract":  # printed as one paragraph
+            text = " ".join(re.sub(rf"\s*{CITATION.pattern}", "", text).split())
+        if section == "title":
+            text = title_case(text)
+        wide, errors = equation.too_wide(text), broken_rules(section, paper, text)
+        if not wide and not errors:
+            return text
+        problem = "\nWrite the section again."
+        if wide:
+            problem += (
+                f" Your last version had an equation that is too wide for the column: $${wide}$$. Use a shorter one, "
+                "in which a sum over many trials is one symbol."
+            )
+        if errors:  # found at the export, they would cost the whole paper
+            problem += (
+                f" The paper cannot be printed with your last version, which had {count_words(text)} words: "
+                f"{'; '.join(errors)}. Follow the feedback only as far as this allows."
+            )
+    if errors:
+        logger.warning("The %s stays as it was; the last try: %s", section, "; ".join(errors))
+        return str(getattr(paper, section))
+    return text
 
 
 @step

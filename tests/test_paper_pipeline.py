@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from agent_framework import RunContext, workflow
+from test_checker import make_paper
 
 from app_web import Run, drive, find_pipeline
 from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, PLAYFUL, SECTIONS, TOTAL_WORDS, Figure, Paper
@@ -159,6 +160,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
     # MAF hashes the functions the workflow reaches, closures included, and refuses to resume when the hash
     # changes; these two record into `calls`, so they are wrapped in objects the hash leaves out.
     monkeypatch.setattr(module, "check_paper", Fake(check_paper))
+    monkeypatch.setattr(module, "broken_rules", lambda section, paper, text: [])  # it asks the checker as well
     monkeypatch.setattr(module, "export_paper", Fake(export_paper))
 
     async def run() -> None:
@@ -260,6 +262,35 @@ def test_a_too_wide_equation_is_written_again(monkeypatch: pytest.MonkeyPatch) -
     assert "$$S=R/20$$" in text
     assert len(prompts) == 2
     assert f"too wide for the column: $$S={wide}$$" in prompts[1]
+
+
+def test_feedback_cannot_make_a_paper_that_the_export_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    replies: list[str] = []
+    prompts: list[str] = []
+
+    class Writer:
+        async def run(self, prompt: str) -> SimpleNamespace:
+            prompts.append(prompt)
+            return SimpleNamespace(text=replies.pop(0))
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {"results": Writer()})
+    paper = make_paper()
+    old, cited = paper.results, "They nap [4\u201312]."
+
+    def write(*answers: str) -> str:
+        prompts.clear()
+        replies[:] = answers
+        return str(asyncio.run(module.write_section("results", paper, "Much longer")))
+
+    long, fits = "nap " * 2000 + cited, "nap " * 900 + cited
+    assert write(long, fits) == fits
+    assert "which had 2003 words: Total length is 3506 words; it must be between 1500 and 3000" in prompts[1]
+    assert write("nap " * 300, fits) == fits
+    assert "Reference is not cited in the text: [4] Work 4" in prompts[1]
+    assert write(long, long, long) == old, "the old text is better than a paper without an export"
+    paper.conclusion = ""
+    assert write(long) == long, "a paper that is not finished has no such rules yet"
 
 
 def test_unhinged_sections_open_with_their_own_incident(monkeypatch: pytest.MonkeyPatch) -> None:
