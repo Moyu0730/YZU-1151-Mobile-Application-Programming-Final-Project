@@ -20,6 +20,7 @@ from core.paper import (
     ABSURDITY,
     CAPITALS,
     PLAYFUL,
+    TOTAL_WORDS,
     Figure,
     Paper,
     Table,
@@ -30,7 +31,7 @@ from core.paper import (
 from core.progress import report
 from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, STYLE_WRITER, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
-from tools.checker import check_paper
+from tools.checker import check_paper, count_total_words
 from tools.citation import CITATION, cited_numbers, format_reference
 from tools.exporter import capitals, export_paper
 from tools.fake_data import generate_fake_data
@@ -98,12 +99,16 @@ def lost_facts(old: str, new: str) -> list[str]:
     return lost + [f"no citation [{number}]" for number in sorted(cited(new) - cited(old))]
 
 
-async def restyle(section: str, text: str, styles: list[str]) -> str:
-    """Rewrite a finished text in a style. The section writers have too many rules to follow to be funny as well."""
+async def restyle(section: str, text: str, styles: list[str], room: int) -> str:
+    """Rewrite a finished text in a style, in `room` words at most.
+
+    The section writers have too many rules to follow to be funny as well.
+    """
     agent = STYLE_WRITER
     size = len(text.split())
-    # The whole paper must stay inside TOTAL_WORDS, so a section grows by a third at most.
     shortest, longest = ABSTRACT_WORDS if section == "abstract" else (size * 2 // 3, size * 4 // 3)
+    longest = min(longest, room)
+    shortest = min(shortest, longest * 3 // 4)
     prompt = "Style:\n" + "\n".join(styles)
     prompt += f"\nLength: {(shortest + longest) // 2} words, never more than {longest}."
     if section == "abstract":
@@ -140,7 +145,9 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
         if not styles and section not in ("title", "outline") and ABSURDITY[paper.absurdity]:
             styles = [ABSURDITY[paper.absurdity]]
     if styles:
-        text = await restyle(section, text, styles)
+        # A section grows with every style: what the others leave of TOTAL_WORDS is the limit.
+        room = TOTAL_WORDS[1] - count_total_words(paper) + len(getattr(paper, section).split())
+        text = await restyle(section, text, styles, room)
     return capitals(text) if CAPITALS in lines else text
 
 

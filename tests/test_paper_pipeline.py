@@ -13,7 +13,7 @@ import pytest
 from agent_framework import RunContext, workflow
 
 from app_web import Run, drive, find_pipeline
-from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, PLAYFUL, SECTIONS, Figure, Paper
+from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, PLAYFUL, SECTIONS, TOTAL_WORDS, Figure, Paper
 
 UPLOADED = Figure("", "output/cloud.png")
 READ = Figure("A Cloud in a Pot", "output/cloud.png", "method", "A cloud in a pot, the subject of the study.")
@@ -318,6 +318,11 @@ def test_a_style_is_applied_after_the_writer(monkeypatch: pytest.MonkeyPatch) ->
     assert write("Talk like a pirate", *lost) == paper.results, "the plain text is better than a broken one"
     assert write(f"Talk like a pirate\nShorter\n{CAPITALS}", good) == "ARR, NAPS HELP, p<.001 [2]. SEE $a$ NOW."
     assert calls == ["writer", "style"]
+    longer = "Arr, naps do help, p<.001 [2]. See $a$ now."
+    assert write("Talk like a pirate", longer) == longer
+    paper.introduction = "nap " * (TOTAL_WORDS[1] - len(good.split()))
+    assert write("Talk like a pirate", longer, good) == good, "the paper has no room for the longer one"
+    paper.introduction = ""
     paper.absurdity, expected_style = "unhinged", ABSURDITY["unhinged"]
     assert write("", good) == good
     assert calls == ["writer", "style"]
