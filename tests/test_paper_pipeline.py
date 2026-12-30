@@ -15,6 +15,7 @@ from test_checker import make_paper
 
 from app_web import Run, drive, find_pipeline
 from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, PLAYFUL, SECTIONS, TOTAL_WORDS, Figure, Paper
+from core.progress import listener
 
 UPLOADED = Figure("", "output/cloud.png")
 READ = Figure("A Cloud in a Pot", "output/cloud.png", "method", "A cloud in a pot, the subject of the study.")
@@ -100,6 +101,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert ("without any number or statistic" in prompt) == (self.name == "outline")
             assert ("Its only result: the treatment group scored" in prompt) == (self.name == "outline")
             assert ("Its ethics approval" in prompt) == (self.name in ("outline", "method"))
+            before_results = ("introduction", "related_work", "method")
+            assert ("comes before the results" in prompt) == (self.name in before_results)
             assert ("a controlled experiment" in prompt) == (self.name in ("outline", "method"))
             assert "M=5.21" not in prompt, "an example number ends up in the paper"
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
@@ -289,7 +292,12 @@ def test_feedback_cannot_make_a_paper_that_the_export_refuses(monkeypatch: pytes
     assert "which had 2003 words: Total length is 3506 words; it must be between 1500 and 3000" in prompts[1]
     assert write("nap " * 300, fits) == fits
     assert "Reference is not cited in the text: [4] Work 4" in prompts[1]
+    assert "The section has room for 1497 words" in prompts[1]
+    sent: list[tuple[str, dict[str, Any]]] = []
+    token = listener.set(lambda event, data: sent.append((event, data)))
     assert write(long, long, long) == old, "the old text is better than a paper without an export"
+    listener.reset(token)
+    assert [event for event, _ in sent] == ["log"], "the advisor hears that the feedback changed nothing"
     paper.conclusion = ""
     assert write(long) == long, "a paper that is not finished has no such rules yet"
 

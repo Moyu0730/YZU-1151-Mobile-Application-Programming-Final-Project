@@ -12,7 +12,7 @@ from tools.citation import number_citations
 
 Writer = Callable[[str, Paper], Awaitable[str]]
 Metadata = Callable[[Paper], Awaitable[Paper]]
-PARALLEL_SECTIONS = BODY_SECTIONS[:-1]  # The conclusion needs the completed abstract.
+PARALLEL_SECTIONS = [name for name in BODY_SECTIONS if name not in ("method", "conclusion")]
 
 
 @step(replay_key=lambda name, paper, writer: name)
@@ -49,7 +49,8 @@ async def writing_flow(paper: Paper, writer: Writer, fill_metadata: Metadata) ->
     draft = await add_metadata(deepcopy(paper), fill_metadata)
     await publish_paper("metadata", draft)
 
-    # All four writers read the same approved outline before any text is added.
+    # What was done is decided in the method; the three other writers read it and work at the same time.
+    draft.method = await write_section("method", draft, writer)
     texts = await asyncio.gather(*(write_section(name, draft, writer) for name in PARALLEL_SECTIONS))
     for name, text in zip(PARALLEL_SECTIONS, texts, strict=True):
         setattr(draft, name, text)

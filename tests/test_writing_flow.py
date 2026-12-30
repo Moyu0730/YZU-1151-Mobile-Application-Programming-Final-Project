@@ -8,7 +8,8 @@ from core.paper import Paper
 from core.progress import listener
 from workflows.writing_flow import writing_flow
 
-BODY = ("introduction", "related_work", "method", "results")
+PARALLEL = ("introduction", "related_work", "results")
+BODY = ("method", *PARALLEL)
 
 
 state = ContextVar[tuple[list[str], list[str], asyncio.Event, asyncio.Event]]("state")
@@ -19,8 +20,9 @@ async def fake_writer(name: str, paper: Paper) -> str:
     started.append(name)
     assert paper.outline == "Approved outline"
     assert paper.keywords == ["clouds"]
-    if name in BODY:
-        # A sequential implementation cannot reach the fourth writer.
+    if name in PARALLEL:
+        assert paper.method == "Text for method", "they tell about the experiment that the method describes"
+        # A sequential implementation cannot reach the third writer.
         if len(started) == len(BODY) + 1:  # after the metadata step
             ready.set()
         await ready.wait()
@@ -28,7 +30,7 @@ async def fake_writer(name: str, paper: Paper) -> str:
             results_done.set()
         else:
             await results_done.wait()
-    else:
+    elif name != "method":
         assert all(getattr(paper, section) == f"Text for {section}" for section in BODY)
         if name == "conclusion":
             assert paper.abstract == "Text for abstract"
@@ -83,8 +85,9 @@ def test_parallel_writing_then_abstract_and_conclusion() -> None:
         assert original.introduction == ""
         assert original.keywords == []
         assert started[0] == "metadata"
-        assert set(started[1:5]) == set(BODY)
-        assert finished[0] == "results"
+        assert started[1] == finished[0] == "method"
+        assert set(started[2:5]) == set(PARALLEL)
+        assert finished[1] == "results"
         assert finished[4:] == ["abstract", "conclusion"]
         assert len(started) == len(finished) + 1 == 7
         assert draft.keywords == ["clouds"]

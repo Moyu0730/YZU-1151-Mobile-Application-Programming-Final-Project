@@ -29,7 +29,7 @@ from core.paper import (
     table_label,
     title_case,
 )
-from core.progress import report
+from core.progress import listener, report
 from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, STYLE_WRITER, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
 from tools.checker import check_paper, count_total_words, count_words
@@ -50,7 +50,7 @@ SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "resul
 EQUATION_NOTES = (
     "\nPrint two equations, each on a line of its own between $$ signs, right after the sentence that introduces it. "
     "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
-    "100. The scores in the data have decimals, such as 53.02: use amounts that the steps of this "
+    "100. The scores in the data have decimals: use amounts that the steps of this "
     "study really measure, such as a time or a share of many trials, and never a single yes-or-no indicator or a few "
     "points, which allow only some scores. "
     "Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
@@ -100,20 +100,37 @@ def lost_facts(old: str, new: str) -> list[str]:
     return lost + [f"no citation [{number}]" for number in sorted(cited(new) - cited(old))]
 
 
-async def restyle(section: str, text: str, styles: list[str], room: int) -> str:
-    """Rewrite a finished text in a style, in `room` words at most.
+def room(section: str, paper: Paper) -> int:
+    """The most words a section can have: what the others leave of TOTAL_WORDS."""
+    return TOTAL_WORDS[1] - count_total_words(paper) + count_words(getattr(paper, section))
+
+
+def tell(message: str) -> None:
+    """Say in the log of the page that a text is not what was asked for."""
+    logger.warning(message)
+    if send := listener.get():
+        send("log", {"message": message})
+
+
+async def restyle(section: str, text: str, styles: list[str], limit: int) -> str:
+    """Rewrite a finished text in a style, in `limit` words at most.
 
     The section writers have too many rules to follow to be funny as well.
     """
     agent = STYLE_WRITER
     size = len(text.split())
     shortest, longest = ABSTRACT_WORDS if section == "abstract" else (size * 2 // 3, size * 4 // 3)
-    longest = min(longest, room)
+    longest = min(longest, limit)
     shortest = min(shortest, longest * 3 // 4)
     prompt = "Style:\n" + "\n".join(styles)
     prompt += f"\nLength: {(shortest + longest) // 2} words, never more than {longest}."
     if section == "abstract":
         prompt += " One paragraph."
+    if section != "method":  # this writer does not see it
+        prompt += (
+            "\nWhat you add happens around the experiment: change and add nothing in what the groups got, saw or did, "
+            "in the materials and in how the outcome was measured."
+        )
     prompt += f"\nThe {section} section:\n{text}"
     problem = ""
     for _ in range(3):
@@ -126,7 +143,7 @@ async def restyle(section: str, text: str, styles: list[str], room: int) -> str:
         problem = f"\n\nYour last version had {words} words"
         problem += f" and lacked {', '.join(lost)}" if lost else ""
         problem += f". Correct that and keep the style:\n{new}"
-    logger.warning("The %s keeps its plain style; the last try: %s", section, problem.strip().splitlines()[0])
+    tell(f"The {section.replace('_', ' ')} keeps its plain style: every styled version lost a fact or was too long")
     return text
 
 
@@ -146,9 +163,7 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
         if not styles and section not in ("title", "outline") and ABSURDITY[paper.absurdity]:
             styles = [ABSURDITY[paper.absurdity]]
     if styles:
-        # A section grows with every style: what the others leave of TOTAL_WORDS is the limit.
-        room = TOTAL_WORDS[1] - count_total_words(paper) + len(getattr(paper, section).split())
-        text = await restyle(section, text, styles, room)
+        text = await restyle(section, text, styles, room(section, paper))  # it grows with every style
     return capitals(text) if CAPITALS in lines else text
 
 
@@ -166,7 +181,8 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     agent = WRITERS[section]
     prompt = f"Write only the {section} in English."
     if section in SECTION_WORDS:
-        prompt += f" Write about {SECTION_WORDS[section]} words."
+        prompt += f" Write about {SECTION_WORDS[section]} words"
+        prompt += ", unless the advisor feedback asks for another length." if feedback else "."
     if section == "introduction":
         prompt += (
             "\nWhen you say how the paper goes on, name only the sections it has: Related Work, Method, Results and "
@@ -240,6 +256,12 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     else:
         prompt += "\nWrite statistics without spaces around the signs = and <."
     prompt += "\nWrite about the study in the past tense: nothing about it is pending."
+    if section in ("introduction", "related_work", "method"):
+        prompt += (
+            " This section comes before the results: say nothing about what the study found, and no statistic of it."
+        )
+    if section not in ("title", "outline", "method"):
+        prompt += " The outline was only a plan: where the method tells it differently, the method is right."
     if section in ("outline", "method"):
         prompt += (
             " Its ethics approval, given before it began, is stated once in the method; no other section mentions an "
@@ -251,7 +273,7 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     # The style comes last: in front of the long paper the writers overlooked it.
     if tone := ABSURDITY[paper.absurdity]:
         prompt += f"\nTone: {tone} {KEEP_FACTS}"
-    # The body sections are written side by side, so only the outline can keep their openings apart.
+    # Sections are written side by side, so only the outline can keep their openings apart.
     if paper.absurdity == "unhinged" and section == "outline":
         prompt += (
             '\nThe first point of every section starts with "Opens with:" and gives the one incident its text begins '
@@ -288,10 +310,11 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
         if errors:  # found at the export, they would cost the whole paper
             problem += (
                 f" The paper cannot be printed with your last version, which had {count_words(text)} words: "
-                f"{'; '.join(errors)}. Follow the feedback only as far as this allows."
+                f"{'; '.join(errors)}. The section has room for {room(section, paper)} words. Follow the feedback only "
+                "as far as this allows."
             )
     if errors:
-        logger.warning("The %s stays as it was; the last try: %s", section, "; ".join(errors))
+        tell(f"The {section.replace('_', ' ')} stays as it was, because no new version kept the rules: {errors[0]}")
         return str(getattr(paper, section))
     return text
 
