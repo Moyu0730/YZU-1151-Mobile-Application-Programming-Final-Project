@@ -292,7 +292,7 @@ def test_feedback_cannot_make_a_paper_that_the_export_refuses(monkeypatch: pytes
     assert "which had 2003 words: Total length is 3506 words; it must be between 1500 and 3000" in prompts[1]
     assert write("nap " * 300, fits) == fits
     assert "Reference is not cited in the text: [4] Work 4" in prompts[1]
-    assert "The section has room for 1497 words" in prompts[1]
+    assert "The section has room for 1347 words" in prompts[1]
     sent: list[tuple[str, dict[str, Any]]] = []
     token = listener.set(lambda event, data: sent.append((event, data)))
     assert write(long, long, long) == old, "the old text is better than a paper without an export"

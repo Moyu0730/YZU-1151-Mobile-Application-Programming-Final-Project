@@ -50,9 +50,9 @@ SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "resul
 EQUATION_NOTES = (
     "\nPrint two equations, each on a line of its own between $$ signs, right after the sentence that introduces it. "
     "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
-    "100. The scores in the data have decimals: use amounts that the steps of this "
-    "study really measure, such as a time or a share of many trials, and never a single yes-or-no indicator or a few "
-    "points, which allow only some scores. "
+    "100. Every score in the data has two decimals, which counts of trials, answers or points can hardly give: at "
+    "least one amount in the rule must be measured on a continuous scale in the steps of this study, such as a time, a "
+    "distance or the position of a slider. "
     "Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
     "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
     "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, only () "
@@ -308,10 +308,11 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
                 "in which a sum over many trials is one symbol."
             )
         if errors:  # found at the export, they would cost the whole paper
+            goal = room(section, paper) * 9 // 10  # the writers go over by a few percent
             problem += (
                 f" The paper cannot be printed with your last version, which had {count_words(text)} words: "
-                f"{'; '.join(errors)}. The section has room for {room(section, paper)} words. Follow the feedback only "
-                "as far as this allows."
+                f"{'; '.join(errors)}. The section has room for {goal} words. Follow the feedback only as far as "
+                "this allows."
             )
     if errors:
         tell(f"The {section.replace('_', ' ')} stays as it was, because no new version kept the rules: {errors[0]}")
