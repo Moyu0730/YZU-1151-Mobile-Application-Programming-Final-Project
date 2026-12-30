@@ -1,6 +1,6 @@
 import pytest
 
-from core.equation import display, parse, tidy
+from core.equation import display, parse, tidy, too_wide
 
 
 def test_parses_fractions_roots_and_indices() -> None:
@@ -43,3 +43,11 @@ def test_tidy() -> None:
     assert tidy("(M = 5.21), t(55) = 4.1, p < .001") == "(M=5.21), t(55)=4.1, p<.001"
     assert tidy("t(55)=4.1,p<.001, d=1.1") == "t(55)=4.1, p<.001, d=1.1"
     assert tidy("It costs $5 and $6 more.") == "It costs $5 and $6 more."
+
+
+def test_too_wide() -> None:
+    fits = "$$S=100\u00d7(0\u00d7n_r/N+1\u00d7n_o/(3\u00d7N)+2\u00d7n_g/(3\u00d7N)+n_b/N)$$"  # fills a column
+    test = "$$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$"
+    assert too_wide(f"The score is\n{fits}\nand\n{test}\nwhere $S$ is it.") is None
+    ratings = "S=100\u00d7(" + "+".join(f"r_{number}" for number in range(1, 21)) + ")/20"
+    assert too_wide(f"The score is\n{test}\nand\n$${ratings}$$") == ratings

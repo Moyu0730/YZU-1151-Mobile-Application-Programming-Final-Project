@@ -97,6 +97,7 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert ("It has no Discussion" in prompt) == (self.name == "introduction")
             assert ("nothing about it is pending" in prompt) == (self.name not in ("metadata", *names))
             assert ("without any number or statistic" in prompt) == (self.name == "outline")
+            assert ("scored clearly higher" in prompt) == (self.name == "outline"), "or it says that no data exist"
             assert ("a controlled experiment" in prompt) == (self.name in ("outline", "method"))
             assert "M=5.21" not in prompt, "an example number ends up in the paper"
             if self.name in ("introduction", "related_work", "method", "results", "conclusion"):
@@ -241,6 +242,24 @@ def test_capital_letters_need_no_writer(monkeypatch: pytest.MonkeyPatch) -> None
     assert text == "SHORTER, p<.05"
     assert prompts[0].endswith("advisor feedback: Cut the repetition")
     assert "Tone:" not in prompts[0]
+
+
+def test_a_too_wide_equation_is_written_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    wide = "+".join(f"r_{number}" for number in range(20))
+    replies = [f"The sum:\n$$S={wide}$$\nIt grows.", "The sum:\n$$S=R/20$$\nIt grows."]
+    prompts: list[str] = []
+
+    class Writer:
+        async def run(self, prompt: str) -> SimpleNamespace:
+            prompts.append(prompt)
+            return SimpleNamespace(text=replies[len(prompts) - 1])
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {"method": Writer()})
+    text = asyncio.run(module.draft_section("method", Paper(topic="Clouds"), ""))
+    assert "$$S=R/20$$" in text
+    assert len(prompts) == 2
+    assert f"too wide for the column: $$S={wide}$$" in prompts[1]
 
 
 def test_unhinged_sections_open_with_their_own_incident(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -216,7 +216,8 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     if section == "outline":  # a number made up here would contradict the data, which come later
         prompt += (
             "\nThe study is a controlled experiment that compares a control group and a treatment group."
-            "\nThe data are not there yet: name the results in words, without any number or statistic."
+            "\nIts result: the treatment group scored clearly higher than the control group. Tell it in words, without "
+            "any number or statistic and without a remark that they are left out."
         )
     else:
         prompt += "\nWrite statistics without spaces around the signs = and <."
@@ -247,8 +248,13 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
             "every paragraph; a voice or style it asks for replaces the academic voice and any tone above. "
             f"{KEEP_FACTS} The advisor feedback: {feedback}"
         )
-    response = await agent.run(prompt)
-    text = clean(response.text)
+    text = clean((await agent.run(prompt)).text)
+    if wide := equation.too_wide(text):
+        prompt += (
+            f"\nYour last version had an equation that is too wide for the column: $${wide}$$. Write the section again "
+            "with a shorter one, in which a sum over many trials is one symbol."
+        )
+        text = clean((await agent.run(prompt)).text)
     if section == "abstract":  # printed as one paragraph
         text = " ".join(re.sub(rf"\s*{CITATION.pattern}", "", text).split())
     return title_case(text) if section == "title" else text

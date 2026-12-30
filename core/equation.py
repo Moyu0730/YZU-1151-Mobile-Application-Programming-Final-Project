@@ -10,6 +10,7 @@ from typing import Any
 DISPLAY = re.compile(r"^\$\$([^$]+)\$\$$")
 INLINE = re.compile(r"(?<!\$)\$([^$\n]+)\$(?![\d$])")  # "$5 and $6" is money
 TOKEN = re.compile(r"\s*(\d+(?:\.\d+)?%?|\.\d+|[A-Za-z\u0391-\u03c9]+|[-+*/=<>()^_,\u2212\u00d7\u00b7\u2264\u2265])")
+MAX_WIDTH = 35  # digits; what fits between the edge of a column and the number of the equation
 PRINTED = {"*": "\u00d7", "-": "\u2212"}  # typed sign -> printed sign
 SIGNS = frozenset("+-*=<>,\u2212\u00d7\u00b7\u2264\u2265")
 LATEX = {
@@ -110,6 +111,27 @@ def display(line: str) -> str | None:
     except ValueError:
         return None
     return match[1]
+
+
+def _width(node: Node) -> float:
+    """About how wide a part is printed, in digits."""
+    kind, *parts = node
+    if kind in ("num", "name"):
+        return len(parts[0])
+    if kind == "op":
+        return 1.8  # with the space around it
+    widths = [_width(part) for part in parts if part]
+    if kind == "frac":
+        return max(widths)
+    if kind == "script":
+        return widths[0] + 0.7 * max(widths[1:])
+    return sum(widths) + (0 if kind == "row" else 2)  # the brackets or the root
+
+
+def too_wide(text: str) -> str | None:
+    """The first display equation of a text that would run out of its column."""
+    lines = filter(None, map(display, text.splitlines()))
+    return next((line for line in lines if _width(parse(line)) > MAX_WIDTH), None)
 
 
 def _clean(body: str) -> str:
