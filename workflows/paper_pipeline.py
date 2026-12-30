@@ -233,16 +233,20 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     if section == "outline":  # a number made up here would contradict the data, which come later
         prompt += (
             "\nThe study is a controlled experiment that compares a control group and a treatment group."
-            "\nIts result: the treatment group scored clearly higher than the control group. Tell it in words, without "
+            "\nIts only result: the treatment group scored clearly higher than the control group. Nothing else was "
+            "compared or counted, so report no other difference between the groups. Tell the result in words, without "
             "any number or statistic and without a remark that they are left out."
         )
     else:
         prompt += "\nWrite statistics without spaces around the signs = and <."
-    prompt += (
-        "\nWrite about the study in the past tense: nothing about it is pending. Its ethics approval, given before it "
-        "began, is stated once in the method; no other section mentions an approval or an ethics board, not even as a "
-        "joke."
-    )
+    prompt += "\nWrite about the study in the past tense: nothing about it is pending."
+    if section in ("outline", "method"):
+        prompt += (
+            " Its ethics approval, given before it began, is stated once in the method; no other section mentions an "
+            "approval or an ethics board, not even as a joke."
+        )
+    else:  # told that there is one, every abstract mentioned it
+        prompt += " Leave out ethics and approvals, also as a joke: only the method is about them."
     prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
     # The style comes last: in front of the long paper the writers overlooked it.
     if tone := ABSURDITY[paper.absurdity]:
