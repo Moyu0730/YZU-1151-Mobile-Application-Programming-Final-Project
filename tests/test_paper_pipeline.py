@@ -333,6 +333,8 @@ def test_a_style_is_applied_after_the_writer(monkeypatch: pytest.MonkeyPatch) ->
             if self.name == "writer":
                 return SimpleNamespace(text="Naps help, p<.001 [2]. See $a$ now.")
             assert prompt.startswith(f"Style:\n{expected_style}\n")
+            limit = len(paper.results.split()) * 4 // 3
+            assert f"never more than {limit * 9 // 10}." in prompt or paper.introduction, "a goal below the limit"
             return SimpleNamespace(text=replies.pop(0))
 
     module = import_module("workflows.paper_pipeline")

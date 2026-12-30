@@ -123,7 +123,8 @@ async def restyle(section: str, text: str, styles: list[str], limit: int) -> str
     longest = min(longest, limit)
     shortest = min(shortest, longest * 3 // 4)
     prompt = "Style:\n" + "\n".join(styles)
-    prompt += f"\nLength: {(shortest + longest) // 2} words, never more than {longest}."
+    goal = longest * 9 // 10  # the writers go over by a few percent
+    prompt += f"\nLength: {(shortest + goal) // 2} words, never more than {goal}."
     if section == "abstract":
         prompt += " One paragraph."
     if section != "method":  # this writer does not see it
