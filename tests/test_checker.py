@@ -12,7 +12,7 @@ from core.paper import (
     Reference,
     Table,
 )
-from tools.checker import check_paper, count_total_words
+from tools.checker import check_paper, count_total_words, count_words
 
 
 def words(count: int, word: str = "word") -> str:
@@ -57,6 +57,14 @@ def test_enforces_abstract_word_limits() -> None:
     assert check_paper(make_paper(abstract_words=min_abstract)) == []
     assert check_paper(make_paper(abstract_words=max_abstract)) == []
     assert any("Abstract" in error for error in check_paper(make_paper(abstract_words=max_abstract + 1)))
+
+
+def test_chinese_characters_count_as_the_words_they_stand_for() -> None:
+    assert count_words("\u8c93" * 100) == 55
+    assert count_words("\u8c93\u6253\u76f9\uff0ct(58)=4.12, p<.001\u3002") == 4  # three characters and two statistics
+    paper = make_paper()
+    paper.abstract = "\u8c93" * 340 + "\u3002"
+    assert check_paper(paper) == []
 
 
 def test_enforces_total_word_limits_and_excludes_outline() -> None:

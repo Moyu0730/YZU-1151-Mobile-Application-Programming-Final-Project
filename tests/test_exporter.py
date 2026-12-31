@@ -403,6 +403,8 @@ def test_brackets_grow_with_the_fraction_in_them(text: str, lines: int) -> None:
 def test_statistical_symbols_without_a_sign_are_italic() -> None:
     text = "One SD (n per group). Cohen\u2019s d was large, p \u2264 .05, the p value held in a t test; a lone d not."
     assert [match.group() for match in exporter.STAT_SYMBOL.finditer(text)] == ["SD", "n", "d", "p", "p", "t"]
+    text = "\u70bat(58)=4.12\uff0c\u5176 p \u503c\u8207 t \u6aa2\u5b9a"  # the same in Chinese
+    assert [match.group() for match in exporter.STAT_SYMBOL.finditer(text)] == ["t", "p", "t"]
 
 
 @pytest.mark.parametrize(

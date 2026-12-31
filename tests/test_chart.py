@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from core.paper import Table, title_case
 from tools import chart
@@ -35,6 +35,18 @@ def test_draw_chart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         colors = image.getcolors(SIZE[0] * SIZE[1])
         assert colors is not None
         assert GRAY in {color for _, color in colors}
+
+
+def test_chinese_text_is_wrapped_and_has_a_font_of_its_own(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(chart, "ROOT", tmp_path)
+    draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    font = chart.load_font(chart.FONT_SIZE, text="\u8c93")
+    lines = chart.wrap("\u8c93" * 40 + " naps  twice", draw, font).split("\n")
+    assert len(lines) > 1
+    assert "".join(lines).replace(" ", "") == "\u8c93" * 40 + "napstwice"
+    assert all(draw.textlength(line, font=font) <= chart.BOX_WIDTH - 2 * chart.PADDING for line in lines)
+    assert chart.wrap("Give each  cat a nap", draw, font) == "Give each cat a nap"
+    assert draw_flowchart(["\u8c93" * 40, "Score it"]).path.endswith(".png")
 
 
 def test_draws_the_scores_and_the_allocation(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

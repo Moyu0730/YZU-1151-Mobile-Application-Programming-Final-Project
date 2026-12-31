@@ -16,7 +16,9 @@ from core.paper import (
     Reference,
     Table,
     figure_label,
+    is_chinese,
     keywords_line,
+    links,
     mentioned,
     place_after,
     table_label,
@@ -94,10 +96,18 @@ def test_format_lines() -> None:
         ("Figure 2 and Figure 12 agree (Figure 4).", {2, 4, 12}),
         ("Figures 3, 4, and 6 differ from Figures 8\u201310.", {3, 4, 6, 8, 9, 10}),
         ("Table 1 lists 30 cats; no figure is named.", set()),
+        ("\u5982Figure 3\u6240\u793a", {3}),  # Chinese has no spaces around it
     ],
 )
 def test_mentioned(text: str, numbers: set[int]) -> None:
     assert mentioned(text, "Figure") == numbers
+
+
+def test_links_in_chinese() -> None:
+    text = "\u898bFigure 3\u3001Table 1\u8207Equation (2)[4]\u3002"
+    assert [name for *_, name in links(text)] == ["fig_3", "tab_1", "eq_2", "ref_4"]
+    assert is_chinese("\u8655\u7406\u7d44\u8f03\u9ad8 (M=5.21)")
+    assert not is_chinese("The snack \u73cd\u73e0\u5976\u8336 was served.")
 
 
 def test_figures_follow_the_paragraph_that_mentions_them() -> None:
@@ -112,8 +122,8 @@ def test_figures_follow_the_paragraph_that_mentions_them() -> None:
 def test_web_preview_prints_the_same_strings() -> None:
     script = INDEX_JS.read_text(encoding="utf-8")
     shared = [WATERMARK, *HEADINGS.values(), paper_format.KEYWORDS_LABEL, paper_format.LIST_SEPARATOR]
-    shared += [paper_format.FIGURE_LABEL, paper_format.TABLE_LABEL, paper_format.CAPITALS]
-    assert f"const PLAYFUL = [{', '.join(map(json.dumps, paper_format.PLAYFUL))}, CAPITALS];" in script
+    shared += [paper_format.FIGURE_LABEL, paper_format.TABLE_LABEL, paper_format.CAPITALS, paper_format.CHINESE]
+    assert f"const PLAYFUL = [{', '.join(map(json.dumps, paper_format.PLAYFUL))}, CAPITALS, CHINESE];" in script
     page = INDEX_JS.parents[2].joinpath("index.html").read_text(encoding="utf-8")
     assert re.findall(r'name="absurdity" value="(\w+)"', page) == list(paper_format.ABSURDITY)
     for text in shared:

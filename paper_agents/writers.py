@@ -124,6 +124,21 @@ STYLE_WRITER: Agent[Any] = Agent(
     default_options={"store": False},
 )
 
+TRANSLATOR: Agent[Any] = Agent(
+    client,
+    name="Translator",
+    instructions=(
+        "You translate one finished section of a mock research paper into Traditional Chinese as it is written in "
+        "Taiwan. Translate every sentence, leave nothing out and add nothing, and keep the voice: a joke stays a "
+        "joke and a pirate stays a pirate. The treatment group is \u8655\u7406\u7d44 and the control group is "
+        "\u63a7\u5236\u7d44. Keep the paragraphs. Keep character for character: every number and "
+        "statistic such as t(56.7)=4.31, every citation such as [2, 5], the names of cited authors, the English "
+        "labels Figure 3, Table 1 and Equation (1), and everything between $ signs, with lines between $$ signs on "
+        "a line of their own. Return only the translated text, no heading, no markdown."
+    ),
+    default_options={"store": False},
+)
+
 FIGURE_READER: Agent[Any] = Agent(
     client,
     name="FigureReader",

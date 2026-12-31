@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tools.word_layout import _Layout, lines_to_move
+from tools.word_layout import _Layout, line_height, lines_to_move
 
 
 @pytest.mark.parametrize(
@@ -20,6 +20,13 @@ from tools.word_layout import _Layout, lines_to_move
 def test_lines_to_move(room: int, hyphenated: set[int], total: int, count: int) -> None:
     starts = [(line * 50, line in hyphenated) for line in range(total)]
     assert lines_to_move(room, starts, total) == count
+
+
+@pytest.mark.parametrize(("text", "height"), [("Cats nap.", 11.5), ("Figure 2\u986f\u793a", 13)])
+def test_line_height(text: str, height: float) -> None:
+    last = SimpleNamespace(Font=SimpleNamespace(Size=10))
+    paragraph = SimpleNamespace(Text=text, Characters=SimpleNamespace(Last=last))
+    assert line_height(paragraph) == pytest.approx(height)
 
 
 def test_text_has_one_character_per_position() -> None:

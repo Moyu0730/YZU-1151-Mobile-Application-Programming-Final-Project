@@ -3,7 +3,7 @@
 from agent_framework import FunctionTool
 
 from .reviewers import REVIEWERS
-from .writers import FIGURE_READER, METADATA_WRITER, STYLE_WRITER, WRITERS
+from .writers import FIGURE_READER, METADATA_WRITER, STYLE_WRITER, TRANSLATOR, WRITERS
 
 AGENT_TOOLS: list[FunctionTool] = [
     agent.as_tool(
@@ -14,4 +14,4 @@ AGENT_TOOLS: list[FunctionTool] = [
     if agent.name is not None
 ]
 
-__all__ = ["AGENT_TOOLS", "FIGURE_READER", "METADATA_WRITER", "REVIEWERS", "STYLE_WRITER", "WRITERS"]
+__all__ = ["AGENT_TOOLS", "FIGURE_READER", "METADATA_WRITER", "REVIEWERS", "STYLE_WRITER", "TRANSLATOR", "WRITERS"]

@@ -20,19 +20,22 @@ from core.paper import (
     ABSTRACT_WORDS,
     ABSURDITY,
     CAPITALS,
+    CHINESE,
     PLAYFUL,
     TOTAL_WORDS,
     Figure,
     Paper,
     Table,
     figure_label,
+    is_chinese,
+    links,
     table_label,
     title_case,
 )
 from core.progress import listener, report
-from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, STYLE_WRITER, WRITERS
+from paper_agents import FIGURE_READER, METADATA_WRITER, REVIEWERS, STYLE_WRITER, TRANSLATOR, WRITERS
 from tools.chart import draw_allocation, draw_chart, draw_cumulative, draw_distribution, draw_flowchart
-from tools.checker import check_paper, count_total_words, count_words
+from tools.checker import PRINTED_SECTIONS, check_paper, count_total_words, count_words
 from tools.citation import CITATION, cited_numbers, format_reference
 from tools.exporter import capitals, export_paper
 from tools.fake_data import generate_fake_data
@@ -66,6 +69,12 @@ KEEP_FACTS = (
     "Keep the length, the statistics, the equations, the citations and the figure and table labels exactly as asked, "
     "and never name a real person."
 )
+# CHINESE in the advisor's own words, English or Chinese (the word for Chinese after one for with, into or translate).
+ASKS_FOR_CHINESE = re.compile(
+    r"\b(?:in|into|to) (?:traditional )?chinese\b|[\u7528\u6210\u70ba\u8b6f\u7ffb](?:\u7e41\u9ad4)?\u4e2d\u6587",
+    re.IGNORECASE,
+)
+ASKS_FOR_ENGLISH = re.compile(r"\benglish\b|\u82f1\u6587", re.IGNORECASE)
 SCORE = re.compile(r"\W*score\W*(\d{1,2})(?:\.\d+)?(?:\s*(?:/|out of)\s*10)?\W*", re.IGNORECASE)
 
 
@@ -117,7 +126,7 @@ async def restyle(section: str, text: str, styles: list[str], limit: int) -> str
     The section writers have too many rules to follow to be funny as well.
     """
     agent = STYLE_WRITER
-    size = len(text.split())
+    size = count_words(text)
     shortest, longest = ABSTRACT_WORDS if section == "abstract" else (size * 2 // 3, size * 4 // 3)
     longest = min(longest, limit)
     shortest = min(shortest, longest * 3 // 4)
@@ -137,13 +146,32 @@ async def restyle(section: str, text: str, styles: list[str], limit: int) -> str
         new = clean((await agent.run(prompt + problem)).text)
         if section == "abstract":
             new = " ".join(new.split())
-        words, lost = len(new.split()), lost_facts(text, new)
+        words, lost = count_words(new), lost_facts(text, new)
         if shortest <= words <= longest and not lost:
             return new
         problem = f"\n\nYour last version had {words} words"
         problem += f" and lacked {', '.join(lost)}" if lost else ""
         problem += f". Correct that and keep the style:\n{new}"
     tell(f"The {section.replace('_', ' ')} keeps its plain style: every styled version lost a fact or was too long")
+    return text
+
+
+async def translate(section: str, paper: Paper, text: str) -> str:
+    """The section in Chinese, with everything that the checker and the links of the paper need."""
+    agent = TRANSLATOR
+    problem = ""
+    for _ in range(3):
+        new = clean((await agent.run(f"{problem}The section, below the line:\n---\n{text}")).text)
+        if section == "abstract":  # printed as one paragraph
+            new = " ".join(new.split())
+        targets = {name for *_, name in links(new)}
+        lost = lost_facts(text, new) + [text[start:end] for start, end, name in links(text) if name not in targets]
+        errors = broken_rules(section, paper, new)
+        if is_chinese(new) and not lost and not errors:
+            return new
+        why = f"it lacked {', '.join(lost)}" if lost else "; ".join(errors) or "it was not in Chinese"
+        problem = f"Translate it again. What was wrong with your last version: {why}.\n"
+    tell(f"The {section.replace('_', ' ')} stays in English: no translation kept every fact")
     return text
 
 
@@ -156,7 +184,7 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
     """Write or revise a section, then give it the style the user or the advisor asked for."""
     lines = [line.strip() for line in feedback.splitlines() if line.strip()]
     styles = [PLAYFUL[line] for line in lines if line in PLAYFUL]
-    rest = [line for line in lines if line not in PLAYFUL and line != CAPITALS]
+    rest = [line for line in lines if line not in PLAYFUL and line not in (CAPITALS, CHINESE)]
     text = getattr(paper, section)
     if rest or not lines:  # a style alone changes the text that is there
         text = await draft_section(section, paper, "\n".join(rest))
@@ -164,6 +192,10 @@ async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
             styles = [ABSURDITY[paper.absurdity]]
     if styles:
         text = await restyle(section, text, styles, room(section, paper))  # it grows with every style
+    asked = CHINESE in lines or ASKS_FOR_CHINESE.search(feedback)
+    translated = is_chinese(getattr(paper, section)) and not ASKS_FOR_ENGLISH.search(feedback)  # it stays Chinese
+    if section not in ("title", "outline") and (asked or translated) and not is_chinese(text):
+        text = await translate(section, paper, text)
     return capitals(text) if CAPITALS in lines else text
 
 
@@ -272,7 +304,7 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     data = paper.to_dict()
     if "review" not in feedback.lower():  # with them, the paper admits whatever they criticise, even its own numbers
         data["reviews"] = {}
-    prompt += f"\nPaper: {json.dumps(data)}"
+    prompt += f"\nPaper: {json.dumps(data, ensure_ascii=False)}"
     # The style comes last: in front of the long paper the writers overlooked it.
     if tone := ABSURDITY[paper.absurdity]:
         prompt += f"\nTone: {tone} {KEEP_FACTS}"
@@ -362,7 +394,7 @@ async def fill_metadata(paper: Paper) -> Paper:
     prompt = (
         "Write the authors, keywords, references, measure and method steps of the paper as one JSON object."
         "\nName no figure or table by its number in the method steps: the numbers are not final yet."
-        f"\nPaper: {json.dumps(paper.to_dict())}"
+        f"\nPaper: {json.dumps(paper.to_dict(), ensure_ascii=False)}"
     )
 
     async def ask() -> Any:
@@ -399,6 +431,9 @@ async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
     agent = REVIEWERS[REVIEWER_NAMES.index(name)]
     printed = paper.to_dict()
     del printed["outline"]  # a plan that is not printed: a difference from it is no fault of the paper
+    translated = ""
+    if any(is_chinese(getattr(paper, section)) for section in PRINTED_SECTIONS):
+        translated = " A section in Chinese was translated on purpose: judge what it says, never its language."
     response = await agent.run(
         "Review the paper in English, as plain text without markdown (the page shows it as is). "
         "Its journals, authors and data are invented on purpose: judge it as if they were real "
@@ -409,7 +444,8 @@ async def review_paper(name: str, paper: Paper) -> tuple[int | None, str, str]:
         "Write the score of the paper on the first line as Score: N/10, a whole number from 1 to 10, a short verdict "
         "on the second line, and your comments on the following lines. When the paper holds reviews, they are about "
         "the version before: score higher what got better and lower what got worse."
-        f"\nPaper: {json.dumps(printed)}"
+        + translated
+        + f"\nPaper: {json.dumps(printed, ensure_ascii=False)}"
     )
     text = str(response.text).strip()
     score = None

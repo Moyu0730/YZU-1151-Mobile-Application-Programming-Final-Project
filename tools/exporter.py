@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "templates" / "paper_template.docx"
 FONT_NAME = "Times New Roman"
-EAST_ASIAN_FONT = "Microsoft JhengHei"
+EAST_ASIAN_FONT = "PMingLiU"  # a serif font as well
 TITLE_SIZE = Pt(20)
 HEADING_SIZE = Pt(12)
 AUTHOR_SIZE = Pt(11)
@@ -76,9 +76,11 @@ STAT_SYMBOL = re.compile(
     r"\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])"
     r"|\b(?:SD|SE)(?=[sS]?\b)|(?<=\b(?:Cohen|COHEN)['\u2019][sS] )d\b|\bp(?=[ -](?:values?|VALUES?)\b)"
     r"|\b[tF](?=[ -](?:tests?|statistics?|TESTS?|STATISTICS?)\b)|\bn(?= (?:per group|PER GROUP)\b)"
+    r"|\b[pt](?= ?(?:\u503c|\u6aa2\u5b9a|\u7d71\u8a08))",  # p value, t test and t statistic in Chinese
+    re.ASCII,
 )
 STAT_VALUE = re.compile(r"((?:\([\d.,\s]+\))?)\s?([=<>\u2264\u2265])\s?([-\u2212]?[\d.,]*\d%?)")
-_NO_CAPITALS = re.compile(rf"\$\$[^$]+\$\$|{equation.INLINE.pattern}|{STAT_SYMBOL.pattern}")
+_NO_CAPITALS = re.compile(rf"\$\$[^$]+\$\$|{equation.INLINE.pattern}|{STAT_SYMBOL.pattern}", re.ASCII)
 MATH_FONT = "Cambria Math"  # the font of Word's own equations
 STAT_HEADER = re.compile(r"^(p|t|F|r|d|n|N|M|SD)$")
 
@@ -597,6 +599,9 @@ def _add_body(document: Any, paper: Paper, section: str) -> None:
 def build_document(paper: Paper) -> Any:
     """Build the two-column Word document from the template."""
     document = Document(str(TEMPLATE))
+    # Word keeps a comma or a full stop off the start of a Chinese line only when it knows the language.
+    for language in document.styles.element.xpath("w:docDefaults//w:lang"):
+        language.set(qn("w:eastAsia"), "zh-TW")
     _add_header(document)
     _add_front_matter(document, paper)
     _start_columns(document)

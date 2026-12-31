@@ -8,8 +8,10 @@ const LABELS = { title: "Title", outline: "Outline", introduction: "Introduction
                  results: "Results", abstract: "Abstract", conclusion: "Conclusion" };
 const REVIEWERS = { strict: "Strict reviewer", savage: "Savage reviewer", off_topic: "Off-topic reviewer" };
 // One-click feedback. None of it asks for new numbers or sources: the checker and the fake data fix those.
-const CAPITALS = "Write it all in capital letters";  // these four as in core/paper.py, see write_section in paper_pipeline.py
-const PLAYFUL = ["Talk like a pirate", "Put a cat in every paragraph", "Write it like a heated argument", CAPITALS];
+// These as in core/paper.py, see write_section in paper_pipeline.py.
+const CAPITALS = "Write it all in capital letters";
+const CHINESE = "Translate the whole section into Chinese";
+const PLAYFUL = ["Talk like a pirate", "Put a cat in every paragraph", "Write it like a heated argument", CAPITALS, CHINESE];
 const SUGGESTIONS = {
   outline: ["Make it even more absurd", "Sharpen the research question", "Add a surprising hypothesis", "Give every section clearer points"],
   introduction: ["Open with a stronger hook", "State the research question earlier", "Explain why the topic matters", "Cut the repetition", ...PLAYFUL],
@@ -182,7 +184,7 @@ function renderUploads() {
 
 // ---------- Paper preview ----------
 // APA statistical symbols are italic; the pattern is explained in tools/exporter.py.
-const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=[sS]?\b)|(?<=\b(?:Cohen|COHEN)['\u2019][sS] )d\b|\bp(?=[ -](?:values?|VALUES?)\b)|\b[tF](?=[ -](?:tests?|statistics?|TESTS?|STATISTICS?)\b)|\bn(?= (?:per group|PER GROUP)\b)/g;
+const STAT_SYMBOL = /\b(?:p|t|F|r|d|df|n|N|M|SD|SE)(?=(?:\([\d.,\s]+\))?\s?[=<>\u2264\u2265])|\b(?:SD|SE)(?=[sS]?\b)|(?<=\b(?:Cohen|COHEN)['\u2019][sS] )d\b|\bp(?=[ -](?:values?|VALUES?)\b)|\b[tF](?=[ -](?:tests?|statistics?|TESTS?|STATISTICS?)\b)|\bn(?= (?:per group|PER GROUP)\b)|\b[pt](?= ?(?:\u503c|\u6aa2\u5b9a|\u7d71\u8a08))/g;
 const STAT_VALUE = /((?:\([\d.,\s]+\))?)\s?([=<>\u2264\u2265])\s?([-\u2212]?[\d.,]*\d%?)/y;
 const STAT_HEADER = /^(p|t|F|r|d|n|N|M|SD)$/;
 
@@ -478,7 +480,7 @@ function splitParagraph(paragraph, limit) {
   const range = document.createRange();
   while (walker.nextNode()) {
     const node = walker.currentNode;
-    for (const { index, 0: word } of node.data.matchAll(/\S+/g)) {
+    for (const { index, 0: word } of node.data.matchAll(/[\u3400-\u9fff]|[^\s\u3400-\u9fff]+/g)) {  // a line can start with any Chinese character
       range.setStart(node, index);
       range.setEnd(node, index + word.length);
       // A word hyphenated across two lines counts for the second one, so a cut there takes the whole word along.

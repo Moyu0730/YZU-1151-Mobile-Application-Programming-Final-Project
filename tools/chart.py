@@ -8,7 +8,7 @@ from statistics import median, quantiles
 
 from PIL import Image, ImageDraw, ImageFont
 
-from core.paper import Figure, Table
+from core.paper import HAN, Figure, Table
 
 ROOT = Path(__file__).resolve().parent.parent
 SIZE = (900, 640)  # printed one column wide, so the text stays readable
@@ -20,8 +20,10 @@ TICKS = 5
 FLOW_WIDTH, BOX_WIDTH, PADDING, GAP, LINE = 880, 760, 24, 80, 40  # flowchart layout in px
 
 
-def load_font(size: int, italic: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+def load_font(size: int, italic: bool = False, text: str = "") -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     try:
+        if re.search(f"[{HAN}]", text):  # Times New Roman prints boxes for Chinese
+            return ImageFont.truetype("mingliu.ttc", size)
         return ImageFont.truetype("timesi.ttf" if italic else "times.ttf", size)
     except OSError:
         return ImageFont.load_default(size)
@@ -155,7 +157,7 @@ def draw_allocation(table: Table, measure: str, out_dir: str = "output") -> Figu
     """Draw how the sample splits into the groups of the table and is compared on the outcome score."""
     image = Image.new("RGB", (SIZE[0], 500), WHITE)
     draw = ImageDraw.Draw(image)
-    font, italic = load_font(FONT_SIZE), load_font(FONT_SIZE, italic=True)
+    font, italic = load_font(FONT_SIZE, text=measure), load_font(FONT_SIZE, italic=True)
     middle, height = SIZE[0] // 2, 104
 
     def draw_box(center: float, top: float, width: float, text: str) -> None:
@@ -196,10 +198,10 @@ def wrap(
     text: str, draw: ImageDraw.ImageDraw, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, width: float = BOX_WIDTH
 ) -> str:
     lines = [""]
-    for word in text.split():
-        line = f"{lines[-1]} {word}".strip()
+    for word in re.findall(rf" ?(?:[{HAN}]|[^\s{HAN}]+)", " ".join(text.split())):
+        line = lines[-1] + word
         if lines[-1] and draw.textlength(line, font=font) > width - 2 * PADDING:
-            lines.append(word)
+            lines.append(word.strip())
         else:
             lines[-1] = line
     return "\n".join(lines)
@@ -207,7 +209,7 @@ def wrap(
 
 def draw_flowchart(steps: list[str], out_dir: str = "output") -> Figure:
     """Draw the steps top to bottom as boxes joined by arrows; the figure is printed after the Method."""
-    font = load_font(FONT_SIZE)
+    font = load_font(FONT_SIZE, text="".join(steps))
     texts = [wrap(step, ImageDraw.Draw(Image.new("RGB", (1, 1))), font) for step in steps]
     heights = [LINE * (text.count("\n") + 1) + 2 * PADDING for text in texts]
     image = Image.new("RGB", (FLOW_WIDTH, sum(heights) + GAP * len(steps)), WHITE)  # GAP / 2 above and below

@@ -151,14 +151,21 @@ PLAYFUL = {
     ),
 }
 CAPITALS = "Write it all in capital letters"  # the suggestion the pipeline carries out itself, see write_section
+CHINESE = "Translate the whole section into Chinese"  # carried out by the translator, see write_section
+HAN = r"\u3400-\u9fff"  # Chinese characters, inside the brackets of a pattern; they have no spaces between them
 CITED = r"\[[1-9]\d?(?:(?:, |\u2013)[1-9]\d?)*\]"  # as number_citations prints them; [0, 10] is an interval
 LISTED = r"\b{label}s? (\d+(?:(?:,? and |, | to | ?[-\u2013] ?)\d+)*)"  # "Figures 1, 2 and 4"
+WORDS = re.IGNORECASE | re.ASCII  # as in index.js: a word also starts right after a Chinese character
+
+
+def is_chinese(text: str) -> bool:
+    return 3 * len(re.findall(f"[{HAN}]", text)) > len(text)
 
 
 def mentioned(text: str, label: str) -> set[int]:
     """The numbers a text refers to: "Figure 2", "Figures 3 and 4", "Figures 3-5"."""
     numbers: set[int] = set()
-    for match in re.finditer(LISTED.format(label=label), text, re.IGNORECASE):
+    for match in re.finditer(LISTED.format(label=label), text, WORDS):
         for first, last in re.findall(r"(\d+)(?:(?: to | ?[-\u2013] ?)(\d+))?", match[1], re.IGNORECASE):
             numbers.update(range(int(first), int(last or first) + 1))
     return numbers
@@ -171,9 +178,9 @@ def links(text: str) -> list[tuple[int, int, str]]:
         for match in re.finditer(CITED, text)
         for number in re.finditer(r"\[?(\d+)\]?", match[0])
     ]
-    found += [(*match.span(), f"eq_{match[1]}") for match in re.finditer(r"\bEquation \((\d+)\)", text, re.IGNORECASE)]
+    found += [(*match.span(), f"eq_{match[1]}") for match in re.finditer(r"\bEquation \((\d+)\)", text, WORDS)]
     for label, name in ((FIGURE_LABEL, "fig"), (TABLE_LABEL, "tab")):
-        for match in re.finditer(LISTED.format(label=label), text, re.IGNORECASE):
+        for match in re.finditer(LISTED.format(label=label), text, WORDS):
             found += [
                 (match.start() + number.start(), match.start() + number.end(), f"{name}_{number[1]}")
                 for number in re.finditer(r"(?:^\D*)?(\d+)", match[0])

@@ -5,6 +5,7 @@ import re
 from core.paper import (
     ABSTRACT_WORDS,
     BODY_SECTIONS,
+    HAN,
     KEYWORD_COUNT,
     MIN_REFERENCES,
     TOTAL_WORDS,
@@ -51,9 +52,14 @@ REAL_RESEARCHERS = (
 )
 
 
+WORDS_PER_CHARACTER = 0.55  # measured on sections translated from English
+
+
 def count_words(text: str) -> int:
-    """Count whitespace-separated words in text."""
-    return len(text.split())
+    """Count whitespace-separated words; Chinese has no spaces, so its characters count as the words they stand for."""
+    characters = len(re.findall(f"[{HAN}]", text))
+    others = re.sub(rf"[{HAN}\u3000-\u303f\uff00-\uffef]", " ", text).split()
+    return len(others) + round(characters * WORDS_PER_CHARACTER)
 
 
 def count_total_words(paper: Paper) -> int:

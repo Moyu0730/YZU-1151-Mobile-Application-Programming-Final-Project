@@ -14,7 +14,7 @@ from agent_framework import RunContext, workflow
 from test_checker import make_paper
 
 from app_web import Run, drive, find_pipeline
-from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, PLAYFUL, SECTIONS, TOTAL_WORDS, Figure, Paper
+from core.paper import ABSURDITY, BODY_SECTIONS, CAPITALS, CHINESE, PLAYFUL, SECTIONS, TOTAL_WORDS, Figure, Paper
 from core.progress import listener
 
 UPLOADED = Figure("", "output/cloud.png")
@@ -343,6 +343,53 @@ def test_unhinged_sections_open_with_their_own_incident(monkeypatch: pytest.Monk
     assert "Opens with:" not in prompt("outline", "odd") + prompt("results", "deadpan")
 
 
+def test_a_section_is_translated(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    replies: list[str] = []
+
+    class FakeAgent:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        async def run(self, prompt: str) -> SimpleNamespace:
+            calls.append(self.name)
+            prompts.append(prompt)
+            return SimpleNamespace(text=replies.pop(0) if self.name == "translator" else "Naps help, see Figure 3 [2].")
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {"results": FakeAgent("writer"), "outline": FakeAgent("writer")})
+    monkeypatch.setattr(module, "TRANSLATOR", FakeAgent("translator"))
+    english = "Naps help, see Figure 3 [2]."
+    chinese = "\u5348\u7761\u5c0d\u6240\u6709\u53d7\u8a66\u8005\u90fd\u6709\u5e6b\u52a9\uff0c\u898bFigure 3 [2]\u3002"
+    paper = Paper(topic="Naps", results=english)
+    prompts: list[str] = []
+
+    def write(feedback: str, *answers: str, section: str = "results") -> str:
+        calls.clear()
+        prompts.clear()
+        replies[:] = answers
+        return str(asyncio.run(module.write_section(section, paper, feedback)))
+
+    assert write(CHINESE, chinese) == chinese
+    assert calls == ["translator"], "the text itself is translated, not a new one"
+    assert write(CHINESE, english, chinese.replace("Figure", "\u5716"), chinese) == chinese
+    assert "it was not in Chinese" in prompts[1]
+    assert "it lacked Figure 3" in prompts[2]
+    assert write(CHINESE, english, english, english) == english, "a complete text is better than a broken one"
+    for request in (
+        "\u6574\u6bb5\u7ffb\u8b6f\u6210\u4e2d\u6587",
+        "\u8acb\u7528\u4e2d\u6587\u5beb",
+        "Write it in Chinese",
+    ):
+        assert write(request, chinese) == chinese, "in the words of the advisor"
+        assert calls == ["writer", "translator"]
+    assert write("\u8acb\u6539\u77ed\u4e00\u9ede") == english, "feedback in Chinese alone asks for no translation"
+    paper.results = chinese
+    assert write("Shorter", chinese) == chinese, "a translated section stays Chinese"
+    assert write("Write it in English again") == english
+    assert write("In Chinese", section="outline") == english, "the writers work from an English outline"
+
+
 def test_a_style_is_applied_after_the_writer(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
     replies: list[str] = []
@@ -411,6 +458,23 @@ def test_reads_the_score(monkeypatch: pytest.MonkeyPatch, reply: str, expected: 
     module = import_module("workflows.paper_pipeline")
     monkeypatch.setattr(module, "REVIEWERS", [Reviewer()])
     assert asyncio.run(module.review_paper("strict", Paper(topic="Clouds"))) == expected
+
+
+def test_reviewers_accept_a_translated_section(monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts: list[str] = []
+
+    class Reviewer:
+        async def run(self, prompt: str) -> SimpleNamespace:
+            prompts.append(prompt)
+            return SimpleNamespace(text="Score: 6/10\nFine.\nNice.")
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "REVIEWERS", [Reviewer()])
+    chinese = "\u96f2\u6703\u9577\u5927"
+    for abstract in ("Clouds grow.", chinese):
+        asyncio.run(module.review_paper("strict", Paper(topic="Clouds", abstract=abstract)))
+    assert ["never its language" in prompt for prompt in prompts] == [False, True]
+    assert chinese in prompts[1], "the characters themselves, not their escapes"
 
 
 def test_an_export_nobody_waits_for_leaves_no_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

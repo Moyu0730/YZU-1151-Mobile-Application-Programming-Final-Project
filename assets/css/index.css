@@ -458,7 +458,7 @@ textarea:focus, select:focus { border-color: var(--run); }
    Times New Roman 10 pt, single spaced, justified, a full-width title and abstract above the columns. */
 .sheet { font-size-adjust: none; --surface: #ffffff; --ink: #000000; --muted: #444444; --ok: #2f7a4f; --warn: #9a6700; --run: #2a5db0;
          color: var(--ink); background: var(--surface); width: 210mm; height: 297mm; overflow: hidden;
-         padding: 20mm; box-shadow: 0 2px 12px rgba(0,0,0,.12); font-family: "Times New Roman", Times, serif; font-size: 10pt;
+         padding: 20mm; box-shadow: 0 2px 12px rgba(0,0,0,.12); font-family: "Times New Roman", Times, PMingLiU, serif; font-size: 10pt;
          line-height: 1.15; text-align: left; position: relative; }
 .sheets .sheet { display: flex; flex-direction: column; }
 .page-header { position: absolute; top: 10mm; left: 20mm; right: 20mm; line-height: 1; font-size: 9pt; display: flex; justify-content: space-between; }
@@ -547,7 +547,7 @@ dialog:has(.review-columns) { width: min(1280px, calc(100vw - 32px)); }
 .review-columns { display: grid; grid-template-columns: 1fr 1.25fr; height: 66vh; }
 .review-comments, .review-decision { padding: 18px 22px; overflow: auto; }
 .review-comments { background: var(--paper); border-right: 1px solid var(--line); }
-.outline-box { font-family: var(--serif); background: var(--paper); border-radius: var(--radius-sm); padding: 12px 16px; min-height: 120px; overflow: auto; }
+.outline-box { font-family: var(--ui-font); background: var(--paper); border-radius: var(--radius-sm); padding: 12px 16px; min-height: 120px; overflow: auto; }
 /* The outline takes the height the feedback leaves, so only the outline scrolls. */
 .dialog-body:has(.outline-box) { display: flex; flex-direction: column; max-height: 66vh; }
 .dialog-body:has(.outline-box) .feedback { flex: none; }
@@ -582,7 +582,7 @@ dialog:has(.review-columns) { width: min(1280px, calc(100vw - 32px)); }
 .section-options label:hover { border-color: var(--muted); }
 .section-options label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .section-options label:has(:focus-visible) { outline: 2px solid var(--run); outline-offset: 2px; }
-.section-text { margin-top: 10px; flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; font: 14px/1.5 var(--serif); }
+.section-text { margin-top: 10px; flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; font: 14px/1.5 var(--ui-font); }
 .section-text p { margin: 0 0 8px; }
 .section-text .hint { color: var(--muted); }
 .field { margin-top: 14px; }

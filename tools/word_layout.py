@@ -11,16 +11,20 @@ from bisect import bisect_left
 from pathlib import Path
 from typing import Any
 
+from core.paper import HAN
+
 # Word constants (the generated ones need a type library cache on every machine).
 HORIZONTAL, VERTICAL, PAGE = 5, 6, 3  # wdHorizontal/VerticalPositionRelativeToPage, wdActiveEndPageNumber
 NO_ALERTS, PRINT_VIEW, PDF_FORMAT, DISCARD = 0, 3, 17, 0
 DISPLAY = 0  # wdOMathDisplay, an equation on its own line
 LINE_FACTOR = 1.15  # height of a single-spaced Times New Roman line in font sizes
+CHINESE_LINE_FACTOR = 1.3  # the same for PMingLiU
 INDEX_SHIFT = 5  # points; an index in an equation sits a little off its line, the next line is further
 LINE_WORDS = 16  # more than a line of a column holds
 MIN_LINES = 2  # as Word's widow control: never one line of a paragraph alone
 SHORT_TAIL = 130  # points; about 12 lines alone on the last page look like a mistake
 SMALLER = 0.88  # of the figure size, tried to take such lines back to the page before
+WORD = rf"[{HAN}]|[^ {HAN}]*[^ \s{HAN}]"  # a line can start with any Chinese character
 MAX_MOVES = 60  # a paper needs about one per figure; ends the loop if Word never settles
 
 
@@ -35,6 +39,12 @@ def lines_to_move(room: int, starts: list[tuple[int, bool]], total: int) -> int:
     while count >= MIN_LINES and starts[count][1]:
         count -= 1
     return count if count >= MIN_LINES else 0
+
+
+def line_height(paragraph: Any) -> float:
+    """The height in points of a line of a paragraph; one Chinese character is enough to make it higher."""
+    factor = CHINESE_LINE_FACTOR if re.search(f"[{HAN}]", paragraph.Text or "") else LINE_FACTOR
+    return float(paragraph.Characters.Last.Font.Size * factor)
 
 
 class _Layout:
@@ -68,8 +78,7 @@ class _Layout:
         column, top = self.place(start - 1)
         if self.place(start)[0] == column:
             return 0
-        size = last.Range.Characters.Last.Font.Size
-        return float(self.bottom - top - size * LINE_FACTOR - last.SpaceAfter)
+        return float(self.bottom - top - line_height(last.Range) - last.SpaceAfter)
 
     def equation_height(self, paragraph: Any) -> float:
         """The height of an equation from its top to the top of the text below; 0 when a column ends in between."""
@@ -102,7 +111,7 @@ class _Layout:
             return abs(height(word[1]) - line) > INDEX_SHIFT
 
         text = self.text(start, end)
-        words = [(start + match.start(), start + match.end() - 1) for match in re.finditer(r"[^ ]*[^ \s]", text)]
+        words = [(start + match.start(), start + match.end() - 1) for match in re.finditer(WORD, text)]
         lines, line, index = [(start, False)], height(start), 0
         while index < len(words) and len(lines) <= most:
             near = words[index : index + LINE_WORDS]  # asking Word is slow: search instead of reading every word
@@ -134,18 +143,23 @@ class _Layout:
                 float_[0] += length
                 float_[1] += length
 
-    def split(self, offset: int) -> None:
-        """End a paragraph after the line before `offset`, still justified, and go on in a new one."""
+    def split(self, offset: int, space: bool) -> int:
+        """End a paragraph after the line before `offset`, still justified; return where the new one starts.
+
+        The end takes the place of the `space` between the two lines; Chinese has none.
+        """
         # A line break justifies the line; the paragraph mark after it takes a line of its own, one point high.
-        self.document.Range(offset - 1, offset).Text = "\v\r"
-        self.document.Range(offset, offset + 1).Font.Size = 1
-        rest = self.document.Range(offset + 1, offset + 1).Paragraphs(1)
+        self.document.Range(offset - space, offset).Text = "\v\r"
+        start = offset - space + 2
+        self.document.Range(start - 1, start).Font.Size = 1
+        rest = self.document.Range(start, start).Paragraphs(1)
         rest.FirstLineIndent = 0
         rest.SpaceBefore = 0
         for block in self.floats:
             if block[0] >= offset:
-                block[0] += 1
-                block[1] += 1
+                block[0] += start - offset
+                block[1] += start - offset
+        return start
 
     def fill(self, index: int) -> bool:
         """Move the text that fits in the empty space before a float; return whether something moved."""
@@ -160,7 +174,7 @@ class _Layout:
         first = text.Range.Start
         room -= 1.5  # the paragraph mark after a split
         if text.KeepWithNext:  # a heading moves together with the first lines of its section
-            room -= text.SpaceBefore + text.Range.Characters.First.Font.Size * LINE_FACTOR + text.SpaceAfter
+            room -= text.SpaceBefore + line_height(text.Range) + text.SpaceAfter
             text = text.Next()
         following = text.Range
         if following.OMaths.Count and following.OMaths(1).Type == DISPLAY:  # an equation on its own line moves whole
@@ -168,7 +182,7 @@ class _Layout:
                 return False
             self.move(first, following.End, start)
             return True
-        lines = int(room / (following.Characters.First.Font.Size * LINE_FACTOR))
+        lines = int(room / line_height(following))
         if lines < MIN_LINES:
             return False
         starts = self.lines(following.Start, following.End - 1, lines + MIN_LINES)
@@ -177,10 +191,11 @@ class _Layout:
             return False
         stop = following.End
         if count < len(starts):
-            if self.document.Range(starts[count][0] - 1, starts[count][0]).Text != " ":
-                return False  # `split` replaces this character
-            stop = starts[count][0] + 1
-            self.split(starts[count][0])
+            offset = starts[count][0]
+            around = self.document.Range(offset - 1, offset + 1).Text or ""
+            if not around.startswith(" ") and not re.search(f"[{HAN}]", around):
+                return False
+            stop = self.split(offset, around.startswith(" "))
         self.move(first, stop, start)
         return True
 
