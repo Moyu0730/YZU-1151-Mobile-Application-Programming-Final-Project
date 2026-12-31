@@ -269,7 +269,10 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
         )
     else:  # told that there is one, every abstract mentioned it
         prompt += " Leave out ethics and approvals, also as a joke: only the method is about them."
-    prompt += f"\nPaper: {json.dumps(paper.to_dict())}"
+    data = paper.to_dict()
+    if "review" not in feedback.lower():  # with them, the paper admits whatever they criticise, even its own numbers
+        data["reviews"] = {}
+    prompt += f"\nPaper: {json.dumps(data)}"
     # The style comes last: in front of the long paper the writers overlooked it.
     if tone := ABSURDITY[paper.absurdity]:
         prompt += f"\nTone: {tone} {KEEP_FACTS}"

@@ -253,6 +253,23 @@ def test_capital_letters_need_no_writer(monkeypatch: pytest.MonkeyPatch) -> None
     assert "Tone:" not in prompts[0]
 
 
+def test_a_writer_sees_the_reviews_only_when_the_advisor_asks_about_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts: list[str] = []
+
+    class Writer:
+        async def run(self, prompt: str) -> SimpleNamespace:
+            prompts.append(prompt)
+            return SimpleNamespace(text="Clouds grow.")
+
+    module = import_module("workflows.paper_pipeline")
+    monkeypatch.setattr(module, "WRITERS", {"results": Writer()})
+    paper = Paper(topic="Clouds", reviews={"strict": "The scores are impossible"})
+    for feedback in ("Say what each figure shows", "Answer the strict Reviewer"):
+        asyncio.run(module.draft_section("results", paper, feedback))
+    assert ["The scores are impossible" in prompt for prompt in prompts] == [False, True]
+    assert paper.reviews, "the page still shows them"
+
+
 def test_a_too_wide_or_missing_equation_is_written_again(monkeypatch: pytest.MonkeyPatch) -> None:
     wide = "+".join(f"r_{number}" for number in range(20))
     test = "The test:\n$$t=(M_T-M_C)/E$$\nIt decides."
