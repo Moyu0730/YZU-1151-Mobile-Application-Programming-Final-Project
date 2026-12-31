@@ -50,9 +50,8 @@ SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "resul
 EQUATION_NOTES = (
     "\nPrint two equations, each on a line of its own between $$ signs, right after the sentence that introduces it. "
     "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
-    "100. Every score in the data has two decimals, which counts of trials, answers or points can hardly give: at "
-    "least one amount in the rule must be measured on a continuous scale in the steps of this study, such as a time, a "
-    "distance or the position of a slider. "
+    "100. At least one amount in the rule must be measured on a continuous scale in the steps of this study, such as a "
+    "time, a distance or the position of a slider. "  # told why, many methods explained it to the reader
     "Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
     "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
     "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, only () "
@@ -300,7 +299,8 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
         if section == "title":
             text = title_case(text)
         wide, errors = equation.too_wide(text), broken_rules(section, paper, text)
-        if not wide and not errors:
+        lost = section == "method" and len([*filter(None, map(equation.display, text.splitlines()))]) < 2
+        if not wide and not errors and not lost:
             return text
         problem = "\nWrite the section again."
         if wide:
@@ -308,6 +308,8 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
                 f" Your last version had an equation that is too wide for the column: $${wide}$$. Use a shorter one, "
                 "in which a sum over many trials is one symbol."
             )
+        if lost:
+            problem += " Your last version did not print both equations, each on a line of its own between $$ signs."
         if errors:  # found at the export, they would cost the whole paper
             goal = room(section, paper) * 9 // 10  # the writers go over by a few percent
             problem += (

@@ -24,6 +24,7 @@ DISTRIBUTION = Figure("Distribution", "output/distribution.png")
 CUMULATIVE = Figure("Cumulative", "output/cumulative.png")
 ALLOCATION = Figure("Allocation", "output/allocation.png", section="method")
 FLOWCHART = Figure("Flowchart", "output/flowchart.png", section="method")
+EQUATIONS = "\n\n$$S=R/20$$\n\n$$t=(M_T-M_C)/E$$"  # a method without them is written again
 METADATA = {
     "authors": [{"name": "Quill Wafflequark", "affiliation": "University of Nowhere"}],
     "keywords": ["clouds", "gardening", "nonsense"],
@@ -129,7 +130,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             if self.name == "related_work":
                 return SimpleNamespace(text="Seen in [2] and [1]")
             if self.name in SECTIONS:
-                return SimpleNamespace(text=f"{self.name} {feedback}".strip())
+                equations = EQUATIONS if self.name == "method" else ""
+                return SimpleNamespace(text=f"{self.name} {feedback}".strip() + equations)
             assert paper.conclusion == "conclusion"
             assert paper.abstract == "abstract in two paragraphs, p<.001"
             assert [item.authors for item in paper.references] == [["Blunderwick, A."], ["Snorbett, B."]]
@@ -137,11 +139,11 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert "plain text without markdown" in prompt
             assert "never ask for real sources" in prompt
             assert "Its sections are fixed" in prompt
-            return SimpleNamespace(text=f"Score: 6/10\nRevise\n{self.name} on {paper.method}")
+            return SimpleNamespace(text=f"Score: 6/10\nRevise\n{self.name} on {paper.method.removesuffix(EQUATIONS)}")
 
     def check_paper(paper: Paper) -> list[str]:
         calls.append("checker")
-        assert paper.method == ("method Explain the sample" if revise else "method")
+        assert paper.method == ("method Explain the sample" if revise else "method") + EQUATIONS
         return errors
 
     def export_paper(paper: Paper) -> tuple[str, str]:
@@ -226,7 +228,8 @@ def test_paper_pipeline(monkeypatch: pytest.MonkeyPatch, revise: bool, errors: l
             assert backend.files == {"docx": "output/paper.docx", "pdf": "output/paper.pdf"}
             assert len(exported) == 1
             assert exported[0].retries == ({"outline": 1, "method": 1} if revise else {})
-            assert exported[0].reviews == {name: f"Score: 6/10\n{name} on {exported[0].method}" for name in names}
+            explained = " Explain the sample" if revise else ""
+            assert exported[0].reviews == {name: f"Score: 6/10\n{name} on method{explained}" for name in names}
 
     asyncio.run(run())
 
@@ -250,9 +253,10 @@ def test_capital_letters_need_no_writer(monkeypatch: pytest.MonkeyPatch) -> None
     assert "Tone:" not in prompts[0]
 
 
-def test_a_too_wide_equation_is_written_again(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_too_wide_or_missing_equation_is_written_again(monkeypatch: pytest.MonkeyPatch) -> None:
     wide = "+".join(f"r_{number}" for number in range(20))
-    replies = [f"The sum:\n$$S={wide}$$\nIt grows.", "The sum:\n$$S=R/20$$\nIt grows."]
+    test = "The test:\n$$t=(M_T-M_C)/E$$\nIt decides."
+    replies = [f"The sum:\n$$S={wide}$$\n{test}", test, f"The sum:\n$$S=R/20$$\n{test}"]
     prompts: list[str] = []
 
     class Writer:
@@ -264,8 +268,10 @@ def test_a_too_wide_equation_is_written_again(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(module, "WRITERS", {"method": Writer()})
     text = asyncio.run(module.draft_section("method", Paper(topic="Clouds"), ""))
     assert "$$S=R/20$$" in text
-    assert len(prompts) == 2
+    assert len(prompts) == 3
     assert f"too wide for the column: $$S={wide}$$" in prompts[1]
+    assert "both equations" not in prompts[1]
+    assert "both equations" in prompts[2]
 
 
 def test_feedback_cannot_make_a_paper_that_the_export_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
