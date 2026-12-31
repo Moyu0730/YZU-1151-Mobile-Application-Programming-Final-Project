@@ -50,8 +50,8 @@ SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "resul
 EQUATION_NOTES = (
     "\nPrint two equations, each on a line of its own between $$ signs, right after the sentence that introduces it. "
     "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
-    "100. At least one amount in the rule must be measured on a continuous scale in the steps of this study, such as a "
-    "time, a distance or the position of a slider. "  # told why, many methods explained it to the reader
+    "100. At least one amount that changes the score must be measured on a continuous scale in the steps of this "
+    "study, such as a time, a distance or the position of a slider. "  # told why, many methods passed it on
     "Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
     "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
     "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, only () "
@@ -317,8 +317,8 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
             goal = room(section, paper) * 9 // 10  # the writers go over by a few percent
             problem += (
                 f" The paper cannot be printed with your last version, which had {count_words(text)} words: "
-                f"{'; '.join(errors)}. The section has room for {goal} words. Follow the feedback only as far as "
-                "this allows."
+                f"{'; '.join(errors)}. The section has room for {goal} words: write no more than that, even if the "
+                "feedback asks for more."
             )
     if errors:
         tell(f"The {section.replace('_', ' ')} stays as it was, because no new version kept the rules: {errors[0]}")
