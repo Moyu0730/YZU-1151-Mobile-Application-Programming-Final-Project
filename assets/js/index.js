@@ -323,6 +323,20 @@ function equationNode(line) {  // null unless the line is an equation that can b
   return node;
 }
 
+// A line never breaks between a symbol and the punctuation around it, as in Word.
+function holdPunctuation(paragraph) {
+  for (const math of paragraph.querySelectorAll("math")) {
+    const unit = el("span", "unit");
+    const { previousSibling: before, nextSibling: after } = math;
+    const opening = before?.data?.match(/[([\u201c\u300c\uff08]*$/)[0] ?? "";
+    const closing = after?.data?.match(/^[-)\],.;:!?%\u2019\u201d\u3001\u3002\u300d\uff01\uff09\uff0c\uff1a\uff1b\uff1f]*/)[0] ?? "";
+    if (opening) before.data = before.data.slice(0, -opening.length);
+    if (closing) after.data = after.data.slice(closing.length);
+    math.replaceWith(unit);
+    unit.append(opening, math, closing);
+  }
+}
+
 function paragraphs(parent, text, revised) {
   for (const chunk of text.split(/\n+/)) {
     if (!chunk.trim()) continue;
@@ -334,6 +348,8 @@ function paragraphs(parent, text, revised) {
     }
     const p = el("p", revised ? "revised" : "");
     richText(p, chunk);
+    holdPunctuation(p);
+    p.classList.toggle("chinese", /[\u3400-\u9fff]/.test(chunk));
     parent.append(p);
   }
 }
@@ -471,6 +487,10 @@ function newPage() {
   return sheet;
 }
 
+// The same numbers as in tools/word_layout.py: lines alone on the last page go back when the figures are a little smaller.
+const SHORT_TAIL = 142 * 96 / 72;  // px; 130 points and the last line
+const SMALLER = 0.88;
+
 const bottomOf = (node) => node.getBoundingClientRect().bottom;
 
 // Cut a paragraph at the last line that ends above `limit`; return the rest, or null when it should move as a whole.
@@ -556,15 +576,33 @@ function authorLine(authors, affiliations) {
   return line;
 }
 
+// Whether the last page holds only a few lines, as in tools/word_layout.py.
+function hasShortTail() {
+  const last = $("#paper").lastElementChild;
+  const [left, right] = last.querySelectorAll(".column");
+  return last.previousElementSibling && !right.childElementCount
+    && bottomOf(left.lastElementChild) - left.getBoundingClientRect().top < SHORT_TAIL;
+}
+
 function renderPaper() {
-  const p = paper;
-  const revised = (name) => (p.retries?.[name] ?? 0) > 0;
   if (!$("#viewer").offsetWidth) return;  // folded, so nothing can be measured; unfolding lays the paper out
   const scrolled = $("#viewer").scrollTop;
+  $("#pages").style.transform = "none";  // measure the pages at their real size
+  for (const scale of [1, SMALLER, 1]) {  // back to the full size when smaller figures do not help, as in Word
+    $("#paper").style.setProperty("--figure-scale", scale);
+    drawPaper();
+    if (!hasShortTail()) break;
+  }
+  applyZoom();
+  $("#viewer").scrollTop = scrolled;  // a rewritten section must not throw the reader back to page 1
+}
+
+function drawPaper() {
+  const p = paper;
+  const revised = (name) => (p.retries?.[name] ?? 0) > 0;
   $("#paper").replaceChildren();
   $("#empty").hidden = true;
   $("#paper").hidden = false;
-  $("#pages").style.transform = "none";  // measure the pages at their real size
   const sheet = newPage();
 
   const front = el("header", "front");  // full width, above the columns
@@ -611,8 +649,6 @@ function renderPaper() {
   const blocks = [...text.children];
   blocks.forEach((block, i) => { if (block.matches("p") && !blocks[i - 1].matches("h3, .equation")) block.classList.add("indent"); });
   layOut(blocks, sheet);
-  applyZoom();
-  $("#viewer").scrollTop = scrolled;  // a rewritten section must not throw the reader back to page 1
 }
 
 // ---------- Page viewer ----------
