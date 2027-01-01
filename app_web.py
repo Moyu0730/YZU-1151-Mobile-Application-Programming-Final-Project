@@ -252,8 +252,8 @@ async def stop_runs(token: str) -> None:
 
 @app.post("/api/register", status_code=204)
 async def register(credentials: Credentials, session: SessionToken = "") -> Response:
-    if not re.fullmatch(r"[\w.-]{3,20}", credentials.name):
-        raise HTTPException(422, "The name must be 3 to 20 letters, digits, dots, hyphens or underscores")
+    if not re.fullmatch(r"[\w.-]{2,20}", credentials.name):
+        raise HTTPException(422, "The name must be 2 to 20 letters, digits, dots, hyphens or underscores")
     if not 8 <= len(credentials.password) <= MAX_PASSWORD_LENGTH:
         raise HTTPException(422, f"The password must be 8 to {MAX_PASSWORD_LENGTH} characters")
     user = await asyncio.to_thread(database.add_user, credentials.name, credentials.password)

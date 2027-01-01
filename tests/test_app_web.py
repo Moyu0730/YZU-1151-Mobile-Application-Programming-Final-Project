@@ -262,12 +262,14 @@ def test_accounts(backend: Path) -> None:
         async with signed_in("Moyu") as client, browser() as other:
             assert (await client.get("/api/me")).json() == {"name": "Moyu", "guest": False}
             for name, password, status in (
-                ("ab", "long enough", 422),
+                ("a", "long enough", 422),
                 ("tim", "short", 422),
                 ("MOYU", "long enough", 409),
             ):
                 answer = await other.post("/api/register", json={"name": name, "password": password})
                 assert answer.status_code == status
+            async with signed_in("\u5c0f\u660e") as short:  # a Chinese name often has two characters
+                assert (await short.get("/api/me")).json()["name"] == "\u5c0f\u660e"
             wrong = await other.post("/api/login", json={"name": "Moyu", "password": "wrong horse"})
             nobody = await other.post("/api/login", json={"name": "nobody", "password": "wrong horse"})
             assert (wrong.status_code, wrong.json()) == (nobody.status_code, nobody.json())
