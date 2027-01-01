@@ -52,9 +52,10 @@ SECTION_WORDS = {"introduction": 350, "related_work": 400, "method": 400, "resul
 
 EQUATION_NOTES = (
     "\nPrint two equations, each on a line of its own between $$ signs, right after the sentence that introduces it. "
-    "Equation (1) is the scoring rule of the outcome, built from the observed quantities so that it runs from 0 to "
-    "100. At least one amount that changes the score must be measured on a continuous scale in the steps of this "
-    "study, such as a time, a distance or the position of a slider. "  # told why, many methods passed it on
+    "Equation (1) is the scoring rule of the outcome for one participant, built from what was observed of that "
+    "participant so that it runs from 0 to 100. At least one amount that changes the score must be measured on a "
+    # Told why, many methods passed the reason on to the reader.
+    "continuous scale in the steps of this study, such as a time, a distance or the position of a slider. "
     "Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
     "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
     "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, only () "
