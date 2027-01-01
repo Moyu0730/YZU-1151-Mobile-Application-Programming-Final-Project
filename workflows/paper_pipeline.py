@@ -69,6 +69,8 @@ KEEP_FACTS = (
     "Keep the length, the statistics, the equations, the citations and the figure and table labels exactly as asked, "
     "and never name a real person."
 )
+# "[Figure 1 here]" in a manuscript marks where the printer puts a figure; the exporter does that itself.
+PLACEHOLDER = re.compile(r"\s*[\[(](?:insert )?(?:figure|table) \d+(?: about)? here[\])]", re.IGNORECASE)
 # CHINESE in the advisor's own words, English or Chinese (the word for Chinese after one for with, into or translate).
 ASKS_FOR_CHINESE = re.compile(
     r"\b(?:in|into|to) (?:traditional )?chinese\b|[\u7528\u6210\u70ba\u8b6f\u7ffb](?:\u7e41\u9ad4)?\u4e2d\u6587",
@@ -169,15 +171,15 @@ async def translate(section: str, paper: Paper, text: str) -> str:
         errors = broken_rules(section, paper, new)
         if is_chinese(new) and not lost and not errors:
             return new
-        why = f"it lacked {', '.join(lost)}" if lost else "; ".join(errors) or "it was not in Chinese"
+        why = f"it lacked {', '.join(lost)}" if lost else "; ".join(errors) or "it was not in Traditional Chinese"
         problem = f"Translate it again. What was wrong with your last version: {why}.\n"
-    tell(f"The {section.replace('_', ' ')} stays in English: no translation kept every fact")
+    tell(f"The {section.replace('_', ' ')} was not translated: no version kept every fact")
     return text
 
 
 def clean(reply: Any) -> str:
     # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
-    return re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(str(reply)))
+    return re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(PLACEHOLDER.sub("", str(reply))))
 
 
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:

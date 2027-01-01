@@ -343,9 +343,18 @@ def test_unhinged_sections_open_with_their_own_incident(monkeypatch: pytest.Monk
     assert "Opens with:" not in prompt("outline", "odd") + prompt("results", "deadpan")
 
 
+def test_marks_for_the_printer_are_not_printed() -> None:
+    clean = import_module("workflows.paper_pipeline").clean
+    assert clean("It fell.  \n[Figure 1 here]\n\nFigure 2 shows it. [Insert Table 1 about here]") == (
+        "It fell.\n\nFigure 2 shows it."
+    )
+    assert clean("As (Figure 1) shows here [2].") == "As (Figure 1) shows here [2]."
+
+
 def test_a_section_is_translated(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
     replies: list[str] = []
+    drafts: list[str] = []
 
     class FakeAgent:
         def __init__(self, name: str) -> None:
@@ -354,7 +363,8 @@ def test_a_section_is_translated(monkeypatch: pytest.MonkeyPatch) -> None:
         async def run(self, prompt: str) -> SimpleNamespace:
             calls.append(self.name)
             prompts.append(prompt)
-            return SimpleNamespace(text=replies.pop(0) if self.name == "translator" else "Naps help, see Figure 3 [2].")
+            source = replies if self.name == "translator" else drafts
+            return SimpleNamespace(text=source.pop(0) if source else "Naps help, see Figure 3 [2].")
 
     module = import_module("workflows.paper_pipeline")
     monkeypatch.setattr(module, "WRITERS", {"results": FakeAgent("writer"), "outline": FakeAgent("writer")})
@@ -373,7 +383,7 @@ def test_a_section_is_translated(monkeypatch: pytest.MonkeyPatch) -> None:
     assert write(CHINESE, chinese) == chinese
     assert calls == ["translator"], "the text itself is translated, not a new one"
     assert write(CHINESE, english, chinese.replace("Figure", "\u5716"), chinese) == chinese
-    assert "it was not in Chinese" in prompts[1]
+    assert "it was not in Traditional Chinese" in prompts[1]
     assert "it lacked Figure 3" in prompts[2]
     assert write(CHINESE, english, english, english) == english, "a complete text is better than a broken one"
     for request in (
@@ -384,6 +394,12 @@ def test_a_section_is_translated(monkeypatch: pytest.MonkeyPatch) -> None:
         assert write(request, chinese) == chinese, "in the words of the advisor"
         assert calls == ["writer", "translator"]
     assert write("\u8acb\u6539\u77ed\u4e00\u9ede") == english, "feedback in Chinese alone asks for no translation"
+    simplified = (
+        "\u5348\u7761\u5bf9\u6240\u6709\u53d7\u8bd5\u8005\u90fd\u6709\u5e2e\u52a9\uff0c\u89c1Figure 3 [2]\u3002"
+    )
+    assert write(CHINESE, simplified, chinese) == chinese, "Traditional, never Simplified"
+    drafts.append(simplified)
+    assert write("In Chinese", chinese) == chinese, "also when the writer wrote Chinese itself"
     paper.results = chinese
     assert write("Shorter", chinese) == chinese, "a translated section stays Chinese"
     assert write("Write it in English again") == english

@@ -107,6 +107,7 @@ def test_links_in_chinese() -> None:
     text = "\u898bFigure 3\u3001Table 1\u8207Equation (2)[4]\u3002"
     assert [name for *_, name in links(text)] == ["fig_3", "tab_1", "eq_2", "ref_4"]
     assert is_chinese("\u8655\u7406\u7d44\u8f03\u9ad8 (M=5.21)")
+    assert not is_chinese("\u52a8\u7269\u5bf9\u58f0\u97f3\u7684\u53cd\u5e94"), "Simplified"
     assert not is_chinese("The snack \u73cd\u73e0\u5976\u8336 was served.")
 
 

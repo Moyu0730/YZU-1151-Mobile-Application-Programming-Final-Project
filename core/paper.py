@@ -159,7 +159,10 @@ WORDS = re.IGNORECASE | re.ASCII  # as in index.js: a word also starts right aft
 
 
 def is_chinese(text: str) -> bool:
-    return 3 * len(re.findall(f"[{HAN}]", text)) > len(text)
+    """Whether a text is in Traditional Chinese."""
+    characters = "".join(re.findall(f"[{HAN}]", text))
+    # Two bytes for every character, and none for a Simplified one; a few rare characters are missing as well.
+    return 3 * len(characters) > len(text) and len(characters.encode("cp950", "ignore")) > 1.9 * len(characters)
 
 
 def mentioned(text: str, label: str) -> set[int]:
