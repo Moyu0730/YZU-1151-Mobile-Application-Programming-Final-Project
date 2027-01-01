@@ -59,7 +59,8 @@ EQUATION_NOTES = (
     "Equation (2) is the test statistic, exactly $$t=(M_T-M_C)/sqrt(SD_T^2/n_T+SD_C^2/n_C)$$. They are numbered "
     "automatically: write no number on the line, and refer to them as Equation (1) and Equation (2). Notation: one "
     "or two letter symbols, _ for an index, ^ for a power, / for a fraction, * for times, sqrt() for a root, only () "
-    "to group, no LaTeX commands, no words and no spaces, such as $$S=100*(w_1*a/A+w_2*b/B)$$. Define every "
+    "to group, no | signs, no LaTeX commands, no words and no spaces, such as $$S=100*(w_1*a/A+w_2*b/B)$$. The rule "
+    "adds two parts at most, or it is wider than the column. Define every "
     "symbol in the text after its equation, each between single $ signs, such as $M_T$. "
     "Do not repeat a formula in words."
 )
@@ -130,18 +131,18 @@ async def restyle(section: str, text: str, styles: list[str], limit: int) -> str
     """
     agent = STYLE_WRITER
     size = count_words(text)
-    shortest, longest = ABSTRACT_WORDS if section == "abstract" else (size * 2 // 3, size * 4 // 3)
+    shortest, longest = ABSTRACT_WORDS if section == "abstract" else (size * 2 // 3, size * 3 // 2)
     longest = min(longest, limit)
-    shortest = min(shortest, longest * 3 // 4)
+    shortest = min(shortest, longest * 2 // 3)
     prompt = "Style:\n" + "\n".join(styles)
-    goal = longest * 9 // 10  # the writers go over by a few percent
+    goal = longest * 4 // 5  # the writer goes over
     prompt += f"\nLength: {(shortest + goal) // 2} words, never more than {goal}."
     if section == "abstract":
         prompt += " One paragraph."
     if section != "method":  # this writer does not see it
         prompt += (
             "\nWhat you add happens around the experiment: change and add nothing in what the groups got, saw or did, "
-            "in the materials and in how the outcome was measured."
+            "in the materials, in how the outcome was measured and in what the study concludes or recommends."
         )
     prompt += f"\nThe {section} section:\n{text}"
     problem = ""
@@ -269,7 +270,7 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
     if section == "related_work":
         prompt += "\nCite every reference of the paper at least once."
     if section == "abstract":
-        prompt += "\nCite nothing in the abstract."
+        prompt += "\nCite nothing and print no equation in the abstract."
     elif paper.references:
         listed = "\n".join(
             f"[{number}] {format_reference(reference).replace('*', '')}"
@@ -347,7 +348,10 @@ async def draft_section(section: str, paper: Paper, feedback: str) -> str:
                 "in which a sum over many trials is one symbol."
             )
         if lost:
-            problem += " Your last version did not print both equations, each on a line of its own between $$ signs."
+            problem += (
+                " Your last version did not print both equations in the notation above, each on a line of its own "
+                "between $$ signs."
+            )
         if errors:  # found at the export, they would cost the whole paper
             goal = room(section, paper) * 9 // 10  # the writers go over by a few percent
             problem += (

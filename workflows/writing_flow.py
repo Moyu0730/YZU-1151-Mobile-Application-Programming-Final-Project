@@ -51,16 +51,12 @@ async def writing_flow(paper: Paper, writer: Writer, fill_metadata: Metadata) ->
 
     # What was done is decided in the method; the three other writers read it and work at the same time.
     draft.method = await write_section("method", draft, writer)
-    texts = await asyncio.gather(*(write_section(name, draft, writer) for name in PARALLEL_SECTIONS))
-    for name, text in zip(PARALLEL_SECTIONS, texts, strict=True):
-        setattr(draft, name, text)
-    draft = number_citations(draft)
-    await publish_paper("body", draft)
-
-    draft.abstract = await write_section("abstract", draft, writer)
-    await publish_paper("abstract", draft)
-    draft.conclusion = await write_section("conclusion", draft, writer)
-    draft = number_citations(draft)
-    await publish_paper("conclusion", draft)
+    # The abstract and the conclusion sum these up.
+    for names in (PARALLEL_SECTIONS, ("abstract", "conclusion")):
+        texts = await asyncio.gather(*(write_section(name, draft, writer) for name in names))
+        for name, text in zip(names, texts, strict=True):
+            setattr(draft, name, text)
+        draft = number_citations(draft)
+        await publish_paper(names[-1], draft)
     await report_stage("done")
     return draft

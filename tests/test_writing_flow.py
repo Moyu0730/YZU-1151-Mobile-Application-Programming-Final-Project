@@ -32,8 +32,8 @@ async def fake_writer(name: str, paper: Paper) -> str:
             await results_done.wait()
     elif name != "method":
         assert all(getattr(paper, section) == f"Text for {section}" for section in BODY)
-        if name == "conclusion":
-            assert paper.abstract == "Text for abstract"
+        await asyncio.sleep(0)
+        assert {"abstract", "conclusion"} <= set(started), "at the same time"
     finished.append(name)
     return f"Text for {name}"
 
@@ -88,7 +88,7 @@ def test_parallel_writing_then_abstract_and_conclusion() -> None:
         assert started[1] == finished[0] == "method"
         assert set(started[2:5]) == set(PARALLEL)
         assert finished[1] == "results"
-        assert finished[4:] == ["abstract", "conclusion"]
+        assert set(finished[4:]) == {"abstract", "conclusion"}
         assert len(started) == len(finished) + 1 == 7
         assert draft.keywords == ["clouds"]
         assert events[3] == ("paper", draft.to_dict() | dict.fromkeys((*BODY, "abstract", "conclusion"), ""))

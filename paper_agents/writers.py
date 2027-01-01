@@ -70,7 +70,7 @@ WRITERS: dict[str, Agent[Any]] = {
             + SERIOUS
             + "Return only the section text, no heading, no markdown."
         ),
-        default_options={"store": False},
+        default_options={"store": False, "reasoning": {"effort": "low"}},  # as good, in a quarter of the time
     ),
     "results": Agent(
         client,
@@ -121,7 +121,8 @@ STYLE_WRITER: Agent[Any] = Agent(
         "add no citations, figures or statistics. Never name a real person. "
         "Return only the section text, no heading, no markdown."
     ),
-    default_options={"store": False},
+    # Left to itself it counts the words of every version: a minute for a text that is no better.
+    default_options={"store": False, "reasoning": {"effort": "low"}},
 )
 
 TRANSLATOR: Agent[Any] = Agent(
