@@ -338,7 +338,7 @@ def test_unhinged_sections_open_with_their_own_incident(monkeypatch: pytest.Monk
 
     assert "six different ones" in prompt("outline", "unhinged")
     for section in SECTIONS[2:]:
-        assert f'the outline gives the {section} after "Opens with:"' in prompt(section, "unhinged")
+        assert f"the outline gives the {section} after \u201cOpens with:\u201d" in prompt(section, "unhinged")
     assert "opens with:" not in prompt("title", "unhinged").lower()
     assert "Opens with:" not in prompt("outline", "odd") + prompt("results", "deadpan")
 
@@ -349,6 +349,13 @@ def test_marks_for_the_printer_are_not_printed() -> None:
         "It fell.\n\nFigure 2 shows it."
     )
     assert clean("As (Figure 1) shows here [2].") == "As (Figure 1) shows here [2]."
+
+
+def test_quotes_of_a_paper_are_those_of_print() -> None:
+    clean = import_module("workflows.paper_pipeline").clean
+    assert clean('("Why?") "Wait\u2014" Ann said.') == "(\u201cWhy?\u201d) \u201cWait\u2014\u201d Ann said."
+    assert clean("Cohen's 'cats' sent 'em") == "Cohen\u2019s \u2018cats\u2019 sent \u2019em"
+    assert clean("*\"It is 'odd',\"* she said") == "\u201cIt is \u2018odd\u2019,\u201d she said"
 
 
 def test_a_section_is_translated(monkeypatch: pytest.MonkeyPatch) -> None:

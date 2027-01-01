@@ -179,9 +179,17 @@ async def translate(section: str, paper: Paper, text: str) -> str:
     return text
 
 
+def curly(text: str) -> str:
+    """The quotation marks and apostrophes of print; the writers mix them with the straight ones of a keyboard."""
+    text = re.sub(r"(?<![^\s(\[\u2014\u2018])\"(?=\S)", "\u201c", text)  # an opening mark has a space before it
+    text = re.sub(r"(?<![^\s(\[\u2014\u201c])'(?!(?:em|til|tis|twas)\b)(?=\S)", "\u2018", text, flags=re.IGNORECASE)
+    return text.replace('"', "\u201d").replace("'", "\u2019")
+
+
 def clean(reply: Any) -> str:
+    text = equation.tidy(PLACEHOLDER.sub("", str(reply)))
     # The writers sometimes mark symbols as *t* although told not to; the exporter sets the italics.
-    return re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", equation.tidy(PLACEHOLDER.sub("", str(reply))))
+    return curly(re.sub(r"(\*{1,3})(?=\S)([^*\n]+)(?<=\S)\1", r"\2", text))
 
 
 async def write_section(section: str, paper: Paper, feedback: str = "") -> str:
